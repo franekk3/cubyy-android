@@ -16,10 +16,24 @@ data class UserSettings(
     val cubeScale: Float = 1f,
     val scrambleFontScale: Float = 1f,
     val timerFontScale: Float = 1f,
+    val appFont: String = "SANS",
+    val timerFont: String = "APP",
     val cubeAppearance: String = "CLASSIC",
     val themeMode: String = "SYSTEM", // "SYSTEM", "LIGHT", "DARK"
     val colorTheme: String = "DYNAMIC",
-    val hideTimerDuringSolve: Boolean = false
+    val hideTimerDuringSolve: Boolean = false,
+    val portraitWallpaperUri: String? = null,
+    val landscapeWallpaperUri: String? = null,
+    val portraitWallpaperScale: Float = 1f,
+    val portraitWallpaperOffsetX: Float = 0f,
+    val portraitWallpaperOffsetY: Float = 0f,
+    val landscapeWallpaperScale: Float = 1f,
+    val landscapeWallpaperOffsetX: Float = 0f,
+    val landscapeWallpaperOffsetY: Float = 0f,
+    val portraitWallpaperRotation: Int = 0,
+    val landscapeWallpaperRotation: Int = 0,
+    val portraitWallpaperOverlayAlpha: Float = -1f,
+    val landscapeWallpaperOverlayAlpha: Float = -1f
 )
 
 class SettingsRepository(context: Context) {
@@ -38,6 +52,22 @@ class SettingsRepository(context: Context) {
         private const val KEY_CUBE_APPEARANCE = "cube_appearance"
         private const val KEY_SCRAMBLE_FONT_SCALE = "scramble_font_scale"
         private const val KEY_TIMER_FONT_SCALE = "timer_font_scale"
+        private const val KEY_APP_FONT = "app_font"
+        private const val KEY_TIMER_FONT = "timer_font"
+        private const val KEY_PORTRAIT_WALLPAPER = "portrait_wallpaper"
+        private const val KEY_LANDSCAPE_WALLPAPER = "landscape_wallpaper"
+        private const val KEY_PORTRAIT_WALLPAPER_SCALE = "portrait_wallpaper_scale"
+        private const val KEY_PORTRAIT_WALLPAPER_X = "portrait_wallpaper_x"
+        private const val KEY_PORTRAIT_WALLPAPER_Y = "portrait_wallpaper_y"
+        private const val KEY_LANDSCAPE_WALLPAPER_SCALE = "landscape_wallpaper_scale"
+        private const val KEY_LANDSCAPE_WALLPAPER_X = "landscape_wallpaper_x"
+        private const val KEY_LANDSCAPE_WALLPAPER_Y = "landscape_wallpaper_y"
+        private const val KEY_PORTRAIT_WALLPAPER_ROTATION = "portrait_wallpaper_rotation"
+        private const val KEY_LANDSCAPE_WALLPAPER_ROTATION = "landscape_wallpaper_rotation"
+        private const val KEY_PORTRAIT_WALLPAPER_OVERLAY = "portrait_wallpaper_overlay"
+        private const val KEY_LANDSCAPE_WALLPAPER_OVERLAY = "landscape_wallpaper_overlay"
+        private val FONT_OPTIONS = setOf("SANS", "SERIF", "MONO", "CURSIVE")
+        private val TIMER_FONT_OPTIONS = FONT_OPTIONS + "APP"
     }
 
     private val prefs: SharedPreferences =
@@ -58,9 +88,25 @@ class SettingsRepository(context: Context) {
                 ?.takeIf { it == "CLASSIC" || it == "STICKERLESS" } ?: "CLASSIC",
             scrambleFontScale = prefs.getFloat(KEY_SCRAMBLE_FONT_SCALE, 1f).coerceIn(0.75f, 1.5f),
             timerFontScale = prefs.getFloat(KEY_TIMER_FONT_SCALE, 1f).coerceIn(0.75f, 1.5f),
+            appFont = prefs.getString(KEY_APP_FONT, "SANS")
+                ?.takeIf { it in FONT_OPTIONS } ?: "SANS",
+            timerFont = prefs.getString(KEY_TIMER_FONT, "APP")
+                ?.takeIf { it in TIMER_FONT_OPTIONS } ?: "APP",
             themeMode = prefs.getString(KEY_THEME, "SYSTEM") ?: "SYSTEM",
             colorTheme = prefs.getString(KEY_COLOR_THEME, "DYNAMIC") ?: "DYNAMIC",
-            hideTimerDuringSolve = prefs.getBoolean(KEY_HIDE_TIMER, false)
+            hideTimerDuringSolve = prefs.getBoolean(KEY_HIDE_TIMER, false),
+            portraitWallpaperUri = prefs.getString(KEY_PORTRAIT_WALLPAPER, null),
+            landscapeWallpaperUri = prefs.getString(KEY_LANDSCAPE_WALLPAPER, null),
+            portraitWallpaperScale = prefs.getFloat(KEY_PORTRAIT_WALLPAPER_SCALE, 1f).coerceIn(0.35f, 6f),
+            portraitWallpaperOffsetX = prefs.getFloat(KEY_PORTRAIT_WALLPAPER_X, 0f).coerceIn(-1f, 1f),
+            portraitWallpaperOffsetY = prefs.getFloat(KEY_PORTRAIT_WALLPAPER_Y, 0f).coerceIn(-1f, 1f),
+            landscapeWallpaperScale = prefs.getFloat(KEY_LANDSCAPE_WALLPAPER_SCALE, 1f).coerceIn(0.35f, 6f),
+            landscapeWallpaperOffsetX = prefs.getFloat(KEY_LANDSCAPE_WALLPAPER_X, 0f).coerceIn(-1f, 1f),
+            landscapeWallpaperOffsetY = prefs.getFloat(KEY_LANDSCAPE_WALLPAPER_Y, 0f).coerceIn(-1f, 1f),
+            portraitWallpaperRotation = prefs.getInt(KEY_PORTRAIT_WALLPAPER_ROTATION, 0).normalizedRotation(),
+            landscapeWallpaperRotation = prefs.getInt(KEY_LANDSCAPE_WALLPAPER_ROTATION, 0).normalizedRotation(),
+            portraitWallpaperOverlayAlpha = loadWallpaperOverlay(KEY_PORTRAIT_WALLPAPER_OVERLAY),
+            landscapeWallpaperOverlayAlpha = loadWallpaperOverlay(KEY_LANDSCAPE_WALLPAPER_OVERLAY)
         )
     }
 
@@ -129,5 +175,80 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(timerFontScale = value)
         prefs.edit().putFloat(KEY_TIMER_FONT_SCALE, value).apply()
     }
+
+    fun updateWallpaper(landscape: Boolean, uri: String?) {
+        val key = if (landscape) KEY_LANDSCAPE_WALLPAPER else KEY_PORTRAIT_WALLPAPER
+        _settings.value = if (landscape) _settings.value.copy(landscapeWallpaperUri = uri)
+        else _settings.value.copy(portraitWallpaperUri = uri)
+        prefs.edit().apply {
+            if (uri == null) remove(key) else putString(key, uri)
+        }.apply()
+    }
+
+    fun updateWallpaperTransform(landscape: Boolean, scale: Float, offsetX: Float, offsetY: Float) {
+        val safeScale = scale.coerceIn(0.35f, 6f)
+        val safeX = offsetX.coerceIn(-1f, 1f)
+        val safeY = offsetY.coerceIn(-1f, 1f)
+        _settings.value = if (landscape) {
+            _settings.value.copy(
+                landscapeWallpaperScale = safeScale,
+                landscapeWallpaperOffsetX = safeX,
+                landscapeWallpaperOffsetY = safeY
+            )
+        } else {
+            _settings.value.copy(
+                portraitWallpaperScale = safeScale,
+                portraitWallpaperOffsetX = safeX,
+                portraitWallpaperOffsetY = safeY
+            )
+        }
+        val scaleKey = if (landscape) KEY_LANDSCAPE_WALLPAPER_SCALE else KEY_PORTRAIT_WALLPAPER_SCALE
+        val xKey = if (landscape) KEY_LANDSCAPE_WALLPAPER_X else KEY_PORTRAIT_WALLPAPER_X
+        val yKey = if (landscape) KEY_LANDSCAPE_WALLPAPER_Y else KEY_PORTRAIT_WALLPAPER_Y
+        prefs.edit().putFloat(scaleKey, safeScale).putFloat(xKey, safeX).putFloat(yKey, safeY).apply()
+    }
+
+    fun rotateWallpaperClockwise(landscape: Boolean) {
+        val key = if (landscape) KEY_LANDSCAPE_WALLPAPER_ROTATION else KEY_PORTRAIT_WALLPAPER_ROTATION
+        val current = if (landscape) _settings.value.landscapeWallpaperRotation else _settings.value.portraitWallpaperRotation
+        val rotation = (current + 90) % 360
+        _settings.value = if (landscape) {
+            _settings.value.copy(landscapeWallpaperRotation = rotation)
+        } else {
+            _settings.value.copy(portraitWallpaperRotation = rotation)
+        }
+        prefs.edit().putInt(key, rotation).apply()
+    }
+
+    fun updateWallpaperOverlay(landscape: Boolean, alpha: Float?) {
+        val safeAlpha = alpha?.coerceIn(0f, 0.85f) ?: -1f
+        val key = if (landscape) KEY_LANDSCAPE_WALLPAPER_OVERLAY else KEY_PORTRAIT_WALLPAPER_OVERLAY
+        _settings.value = if (landscape) {
+            _settings.value.copy(landscapeWallpaperOverlayAlpha = safeAlpha)
+        } else {
+            _settings.value.copy(portraitWallpaperOverlayAlpha = safeAlpha)
+        }
+        prefs.edit().apply {
+            if (alpha == null) remove(key) else putFloat(key, safeAlpha)
+        }.apply()
+    }
+
+    private fun loadWallpaperOverlay(key: String): Float =
+        prefs.getFloat(key, -1f).let { if (it < 0f) -1f else it.coerceIn(0f, 0.85f) }
+
+    fun updateAppFont(font: String) {
+        val value = font.takeIf { it in FONT_OPTIONS } ?: "SANS"
+        _settings.value = _settings.value.copy(appFont = value)
+        prefs.edit().putString(KEY_APP_FONT, value).apply()
+    }
+
+    fun updateTimerFont(font: String) {
+        val value = font.takeIf { it in TIMER_FONT_OPTIONS } ?: "APP"
+        _settings.value = _settings.value.copy(timerFont = value)
+        prefs.edit().putString(KEY_TIMER_FONT, value).apply()
+    }
+
 }
+
+private fun Int.normalizedRotation(): Int = ((this % 360) + 360) % 360
 

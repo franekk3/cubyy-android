@@ -12,7 +12,8 @@ Cubyy is an open-source speedcubing timer for Android, built with Kotlin, Jetpac
 - Generate official WCA-event scrambles with TNoodle and view their 2D diagrams.
 - Keep sessions separate for each puzzle and browse solve history, reconstructions, and statistics.
 - Import and export selected sessions using csTimer-compatible JSON backups.
-- Use the responsive Material 3 interface on phones and tablets, in portrait or landscape.
+- Use the responsive Material 3 interface on phones and tablets, in portrait or landscape, with floating navigation adapted to the device orientation.
+- Customize portrait and landscape wallpapers independently, including fit/fill, rotation, touch-based crop controls, and theme-overlay strength.
 
 ## Timer and scrambles
 
@@ -46,7 +47,7 @@ For supported cubes, Cubyy can display a 3D virtual cube, compare scramble progr
 
 ## Sessions, history, and statistics
 
-Sessions belong to a puzzle event, so similarly named sessions for different puzzles keep separate solves. Cubyy creates a `Default` session for each supported event. The event and session picker lets you change puzzles, select an existing session, or create a new one. A connected smart cube keeps the picker on 3×3×3 sessions.
+Sessions belong to a puzzle event, so similarly named sessions for different puzzles keep separate solves. Cubyy creates a `Default` session for each supported event. The event and session picker lets you change puzzles, select an existing session, or create a new one, with monochrome symbols for each puzzle type. A connected smart cube keeps the picker on 3×3×3 sessions.
 
 Solve history stores the time, penalty, scramble, and date, plus reconstruction data when a smart cube supplied it. Solve details include a TNoodle 2D scramble diagram; smart-cube solves can switch between that diagram and the 3D move reconstruction. Users can edit penalties, delete solves, and share solve details.
 
@@ -62,9 +63,12 @@ Import accepts Cubyy and csTimer-compatible JSON backups, maps known event ident
 
 - Material 3 dynamic colors from the system wallpaper, or blue, green, yellow, and red color palettes.
 - Light, dark, or system-controlled appearance.
+- Choose separate app and timer typefaces: Sans, Serif, Monospace, or Cursive. The timer can follow the app font.
 - Classic or stickerless 3D cube model, adjustable virtual cube size, and scramble text size.
 - Optional hidden running time, touch hold duration, and optional WCA inspection.
-- Adaptive layouts for phone, tablet, portrait, and landscape screens.
+- Set separate portrait and landscape app wallpapers. Pinch to zoom, drag to reposition, rotate by 90 degrees, and choose whether the image fits or fills the screen.
+- Adjust the wallpaper theme overlay independently for each orientation, or reset it to the light/dark theme default.
+- Adaptive layouts for phone, tablet, portrait, and landscape screens. Phones use a compact bottom navigation capsule in portrait and a floating left-side capsule in landscape; tablets use the left-side layout.
 - Project GitHub link and GAN Halo Timer support information in Settings.
 
 ## Screenshots

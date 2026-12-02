@@ -7,9 +7,12 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,11 +23,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -37,23 +43,32 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Rotate90DegreesCw
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.cubyy.timer.data.SettingsRepository
 import com.cubyy.timer.data.SolveRepository
 import com.cubyy.timer.data.CsTimerImportSummary
@@ -63,11 +78,13 @@ import com.cubyy.timer.smartcube.model.VirtualCube
 import com.cubyy.timer.scramble.WcaEvent
 import com.cubyy.timer.ui.components.VirtualCubeView
 import com.cubyy.timer.ui.components.ScrollToTopButton
+import com.cubyy.timer.ui.components.WallpaperImage
+import com.cubyy.timer.ui.theme.fontFamilyFor
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: SolveRepository) {
-    val isTablet = LocalConfiguration.current.screenWidthDp >= 600
+    val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val settings by settingsRepository.settings.collectAsState()
     val sessions by solveRepository.sessions.collectAsState()
     val solves by solveRepository.solves.collectAsState()
@@ -78,6 +95,9 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showWallpaperDialog by remember { mutableStateOf(false) }
+    var showWallpaperSliders by remember { mutableStateOf(false) }
+    var wallpaperLandscape by remember { mutableStateOf(false) }
     var selectedExportSessionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val exportableSessions = remember(sessions, solves) {
         sessions.filter { session -> solves.any { it.sessionId == session.id } }
@@ -123,6 +143,20 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
         }
     }
 
+    val wallpaperLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            settingsRepository.updateWallpaper(wallpaperLandscape, uri.toString())
+        }
+    }
+
     fun importBackup(json: String, merge: Boolean) {
         runCatching {
             solveRepository.importCsTimerBackup(json, mergeMatchingSessions = merge)
@@ -162,7 +196,10 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SettingToggleRow(
@@ -225,7 +262,10 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     SettingToggleRow(
@@ -250,7 +290,10 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -309,7 +352,10 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     ScaleSetting(
@@ -329,6 +375,29 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
                         value = settings.timerFontScale,
                         valueRange = 0.75f..1.5f,
                         onValueChange = settingsRepository::updateTimerFontScale
+                    )
+                    FontSetting(
+                        title = "App font",
+                        selected = settings.appFont,
+                        options = listOf(
+                            "SANS" to "Sans",
+                            "SERIF" to "Serif",
+                            "MONO" to "Monospace",
+                            "CURSIVE" to "Cursive"
+                        ),
+                        onSelect = settingsRepository::updateAppFont
+                    )
+                    FontSetting(
+                        title = "Timer font",
+                        selected = settings.timerFont,
+                        options = listOf(
+                            "APP" to "Match app",
+                            "SANS" to "Sans",
+                            "SERIF" to "Serif",
+                            "MONO" to "Monospace",
+                            "CURSIVE" to "Cursive"
+                        ),
+                        onSelect = settingsRepository::updateTimerFont
                     )
                     Text(
                         text = "Theme Mode",
@@ -386,19 +455,67 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             }
         }
 
+        item {
+            SettingSectionHeader("Wallpaper")
+            val hasWallpaper = settings.portraitWallpaperUri != null || settings.landscapeWallpaperUri != null
+            Card(
+                onClick = { showWallpaperDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val thumbnailLandscape = settings.portraitWallpaperUri == null
+                    val thumbnailUri = settings.portraitWallpaperUri ?: settings.landscapeWallpaperUri
+                    if (thumbnailUri != null) {
+                        Box(Modifier.width(64.dp).height(64.dp).clip(RoundedCornerShape(8.dp))) {
+                            WallpaperImage(
+                                thumbnailUri,
+                                if (thumbnailLandscape) settings.landscapeWallpaperScale else settings.portraitWallpaperScale,
+                                if (thumbnailLandscape) settings.landscapeWallpaperOffsetX else settings.portraitWallpaperOffsetX,
+                                if (thumbnailLandscape) settings.landscapeWallpaperOffsetY else settings.portraitWallpaperOffsetY,
+                                Modifier.fillMaxSize(),
+                                if (thumbnailLandscape) settings.landscapeWallpaperRotation.toFloat() else settings.portraitWallpaperRotation.toFloat()
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Set app wallpaper", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (hasWallpaper) "Wallpaper configured" else "No custom wallpaper",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text("Edit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
         // Section: About & Supported Hardware
         item {
             SettingSectionHeader("About Cubyy")
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Cubyy - Speedcubing Timer v1.4.0 BETA",
+                        text = "Cubyy - Speedcubing Timer v1.0",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = "Created with Kotlin & Jetpack Compose.",
@@ -441,6 +558,249 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
         onClick = { coroutineScope.launch { settingsListState.animateScrollToItem(0) } },
         modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp)
     )
+
+    if (showWallpaperDialog) {
+        val selectedUri = if (wallpaperLandscape) settings.landscapeWallpaperUri else settings.portraitWallpaperUri
+        val fallbackUri = if (wallpaperLandscape) settings.portraitWallpaperUri else settings.landscapeWallpaperUri
+        val previewUri = selectedUri ?: fallbackUri
+        val scale = if (wallpaperLandscape) settings.landscapeWallpaperScale else settings.portraitWallpaperScale
+        val offsetX = if (wallpaperLandscape) settings.landscapeWallpaperOffsetX else settings.portraitWallpaperOffsetX
+        val offsetY = if (wallpaperLandscape) settings.landscapeWallpaperOffsetY else settings.portraitWallpaperOffsetY
+        val rotation = if (wallpaperLandscape) settings.landscapeWallpaperRotation else settings.portraitWallpaperRotation
+        val savedOverlayAlpha = if (wallpaperLandscape) {
+            settings.landscapeWallpaperOverlayAlpha
+        } else {
+            settings.portraitWallpaperOverlayAlpha
+        }
+        val defaultOverlayAlpha = when (settings.themeMode) {
+            "DARK" -> 0.46f
+            "LIGHT" -> 0.58f
+            else -> if (isSystemInDarkTheme()) 0.46f else 0.58f
+        }
+        val overlayAlpha = if (savedOverlayAlpha >= 0f) savedOverlayAlpha else defaultOverlayAlpha
+        var previewImageDimensions by remember(previewUri) { mutableStateOf<Pair<Int, Int>?>(null) }
+        val imageDimensionsCallback: (Int, Int) -> Unit = remember(previewUri) {
+            { width, height -> previewImageDimensions = width to height }
+        }
+        val screenWidth = LocalConfiguration.current.screenWidthDp.toFloat()
+        val screenHeight = LocalConfiguration.current.screenHeightDp.toFloat()
+        val landscapeScreenAspect = maxOf(screenWidth / screenHeight, screenHeight / screenWidth)
+        val frameAspect = if (wallpaperLandscape) landscapeScreenAspect else 1f / landscapeScreenAspect
+        val imageAspect = previewImageDimensions?.let { (width, height) ->
+            if (rotation % 180 != 0) height.toFloat() / width else width.toFloat() / height
+        }
+        val fillScale = imageAspect?.let { maxOf(it / frameAspect, frameAspect / it) }
+        val panFactor = maxOf(kotlin.math.abs(scale - 1f), 0.25f)
+        val widthCoverage = imageAspect?.let { if (it > frameAspect) scale else scale * it / frameAspect }
+        val heightCoverage = imageAspect?.let { if (it > frameAspect) scale * frameAspect / it else scale }
+        val fillsScreen = widthCoverage != null && heightCoverage != null &&
+            widthCoverage >= 1f && heightCoverage >= 1f &&
+            kotlin.math.abs(offsetX) <= (widthCoverage - 1f) / panFactor &&
+            kotlin.math.abs(offsetY) <= (heightCoverage - 1f) / panFactor
+        val currentScale by rememberUpdatedState(scale)
+        val currentOffsetX by rememberUpdatedState(offsetX)
+        val currentOffsetY by rememberUpdatedState(offsetY)
+        val updateTransform by rememberUpdatedState<(Float, Float, Float) -> Unit> { nextScale, nextX, nextY ->
+            settingsRepository.updateWallpaperTransform(wallpaperLandscape, nextScale, nextX, nextY)
+        }
+        AlertDialog(
+            modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 720.dp),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            onDismissRequest = {
+                showWallpaperDialog = false
+                showWallpaperSliders = false
+            },
+            title = { Text("Set app wallpaper") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Set one image for both orientations or choose a separate image for each.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val orientations = listOf("Portrait" to false, "Landscape" to true)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        orientations.forEachIndexed { index, (label, landscape) ->
+                            SegmentedButton(
+                                selected = wallpaperLandscape == landscape,
+                                onClick = { wallpaperLandscape = landscape },
+                                shape = SegmentedButtonDefaults.itemShape(index, orientations.size)
+                            ) { Text(label) }
+                        }
+                    }
+                    Text(
+                        if (wallpaperLandscape) "LANDSCAPE SCREEN" else "PORTRAIT SCREEN",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val previewHeight = minOf(
+                            if (wallpaperLandscape) 220.dp else 360.dp,
+                            maxWidth / frameAspect
+                        )
+                        val previewWidth = previewHeight * frameAspect
+                        Box(
+                            modifier = Modifier
+                                .width(previewWidth)
+                                .height(previewHeight)
+                                .align(Alignment.Center)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                                .pointerInput(wallpaperLandscape, rotation) {
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        val nextScale = (currentScale * zoom).coerceIn(0.35f, 6f)
+                                        val gesturePanFactor = maxOf(kotlin.math.abs(nextScale - 1f), 0.25f)
+                                        val maxPanX = size.width * gesturePanFactor / 2f
+                                        val maxPanY = size.height * gesturePanFactor / 2f
+                                        val nextX = if (maxPanX > 0f) currentOffsetX + pan.x / maxPanX else currentOffsetX
+                                        val nextY = if (maxPanY > 0f) currentOffsetY + pan.y / maxPanY else currentOffsetY
+                                        updateTransform(nextScale, nextX, nextY)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (previewUri != null) {
+                                WallpaperImage(
+                                    previewUri,
+                                    scale,
+                                    offsetX,
+                                    offsetY,
+                                    Modifier.fillMaxSize(),
+                                    rotation.toFloat(),
+                                    imageDimensionsCallback
+                                )
+                                Box(
+                                    Modifier.fillMaxSize().background(
+                                        MaterialTheme.colorScheme.background.copy(alpha = overlayAlpha)
+                                    )
+                                )
+                            } else {
+                                Text("No wallpaper selected", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (fillsScreen) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            when {
+                                previewUri == null -> "Choose an image to preview its screen fit."
+                                imageAspect == null -> "Loading image preview..."
+                                fillsScreen -> "Fills the screen"
+                                else -> "Margins are visible · the full image is fitted"
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (fillsScreen) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = scale == 1f && offsetX == 0f && offsetY == 0f,
+                            onClick = {
+                                settingsRepository.updateWallpaperTransform(wallpaperLandscape, 1f, 0f, 0f)
+                            },
+                            enabled = fillScale != null,
+                            shape = SegmentedButtonDefaults.itemShape(0, 2)
+                        ) { Text("Fit whole image") }
+                        SegmentedButton(
+                            selected = fillsScreen,
+                            onClick = {
+                                settingsRepository.updateWallpaperTransform(
+                                    wallpaperLandscape,
+                                    fillScale?.coerceIn(0.35f, 6f) ?: 1f,
+                                    0f,
+                                    0f
+                                )
+                            },
+                            enabled = fillScale != null,
+                            shape = SegmentedButtonDefaults.itemShape(1, 2)
+                        ) { Text("Fill screen") }
+                    }
+                    WallpaperScaleSetting("Background tint", overlayAlpha, 0f..0.85f) {
+                        settingsRepository.updateWallpaperOverlay(wallpaperLandscape, it)
+                    }
+                    if (savedOverlayAlpha >= 0f) {
+                        TextButton(
+                            onClick = { settingsRepository.updateWallpaperOverlay(wallpaperLandscape, null) },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("Reset to theme default")
+                        }
+                    }
+                    Text(
+                        "Pinch to zoom · drag to reposition",
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { settingsRepository.rotateWallpaperClockwise(wallpaperLandscape) },
+                            enabled = previewUri != null,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Rotate90DegreesCw, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Rotate 90°")
+                        }
+                        OutlinedButton(
+                            onClick = { showWallpaperSliders = !showWallpaperSliders },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Tune, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (showWallpaperSliders) "Hide" else "Sliders")
+                        }
+                    }
+                    if (selectedUri == null && fallbackUri != null) {
+                        Text(
+                            "Using the ${if (wallpaperLandscape) "portrait" else "landscape"} image, cropped for this orientation.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { wallpaperLauncher.launch(arrayOf("image/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(if (selectedUri == null) "Choose image" else "Change image") }
+                        if (selectedUri != null) {
+                            OutlinedButton(
+                                onClick = { settingsRepository.updateWallpaper(wallpaperLandscape, null) },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Remove") }
+                        }
+                    }
+                    if (showWallpaperSliders) {
+                        WallpaperScaleSetting("Zoom", scale, 0.35f..6f) {
+                            settingsRepository.updateWallpaperTransform(wallpaperLandscape, it, offsetX, offsetY)
+                        }
+                        WallpaperScaleSetting("Horizontal position", offsetX, -1f..1f) {
+                            settingsRepository.updateWallpaperTransform(wallpaperLandscape, scale, it, offsetY)
+                        }
+                        WallpaperScaleSetting("Vertical position", offsetY, -1f..1f) {
+                            settingsRepository.updateWallpaperTransform(wallpaperLandscape, scale, offsetX, it)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showWallpaperDialog = false
+                    showWallpaperSliders = false
+                }) { Text("Done") }
+            }
+        )
+    }
 
     if (showExportDialog) {
         val allIds = exportableSessions.mapTo(mutableSetOf()) { it.id }
@@ -558,8 +918,8 @@ private fun CubeAppearanceOption(
 ) {
     val previewCube = remember { VirtualCube() }
     val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-        else MaterialTheme.colorScheme.surface,
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f)
+        else MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
         animationSpec = tween(180),
         label = "Cube appearance selection"
     )
@@ -571,7 +931,10 @@ private fun CubeAppearanceOption(
     Card(
         modifier = modifier.animateContentSize(tween(180)).clickable(onClick = onSelect),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(
+            containerColor = containerColor,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
         border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 0.dp, borderColor)
     ) {
         Column(
@@ -624,6 +987,67 @@ private fun ScaleSetting(
             valueRange = valueRange,
             steps = 0
         )
+    }
+}
+
+@Composable
+private fun WallpaperScaleSetting(
+    title: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    val valueLabel = if (valueRange.start < 0f) {
+        if (kotlin.math.abs(value) < 0.02f) "Center" else "${(value * 100).toInt()}%"
+    } else "${(value * 100).toInt()}%"
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(valueLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Slider(value = value, onValueChange = onValueChange, valueRange = valueRange)
+    }
+}
+
+@Composable
+private fun FontSetting(
+    title: String,
+    selected: String,
+    options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = options.firstOrNull { it.first == selected }?.second.orEmpty()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Box {
+            OutlinedButton(onClick = { expanded = true }) { Text(selectedLabel) }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { (value, label) ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                label,
+                                fontFamily = if (value == "APP") MaterialTheme.typography.bodyMedium.fontFamily
+                                else fontFamilyFor(value)
+                            )
+                        },
+                        onClick = {
+                            onSelect(value)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 

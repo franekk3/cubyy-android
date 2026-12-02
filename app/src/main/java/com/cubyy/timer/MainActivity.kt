@@ -5,18 +5,40 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Settings
@@ -25,10 +47,8 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +62,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.zIndex
 import com.cubyy.timer.data.SettingsRepository
+import com.cubyy.timer.data.UserSettings
 import com.cubyy.timer.data.SolveRepository
 import com.cubyy.timer.smartcube.SmartCubeManager
 import com.cubyy.timer.timer.TimerEngine
@@ -51,6 +80,8 @@ import com.cubyy.timer.ui.screens.HistoryScreen
 import com.cubyy.timer.ui.screens.SettingsScreen
 import com.cubyy.timer.ui.screens.TimerScreen
 import com.cubyy.timer.ui.components.ConfettiOverlay
+import com.cubyy.timer.ui.components.AppWallpaperLayer
+import com.cubyy.timer.ui.components.WallpaperImage
 import com.cubyy.timer.ui.theme.CubyyTheme
 
 class MainActivity : ComponentActivity() {
@@ -83,7 +114,8 @@ class MainActivity : ComponentActivity() {
             CubyyTheme(
                 darkTheme = isDark,
                 dynamicColor = settings.colorTheme == "DYNAMIC",
-                colorTheme = settings.colorTheme
+                colorTheme = settings.colorTheme,
+                appFont = settings.appFont
             ) {
                 MainAppContainer(
                     timerEngine = timerEngine,
@@ -130,6 +162,11 @@ fun MainAppContainer(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val userSettings by settingsRepository.settings.collectAsState()
+    val wallpaperDarkTheme = when (userSettings.themeMode) {
+        "DARK" -> true
+        "LIGHT" -> false
+        else -> isSystemInDarkTheme()
+    }
     val connectedDevice by smartCubeManager.connectedDevice.collectAsState()
     val timerStatus by timerEngine.status.collectAsState()
     val personalBestEvent by timerEngine.personalBestEvent.collectAsState()
@@ -137,7 +174,9 @@ fun MainAppContainer(
     LaunchedEffect(personalBestEvent) {
         if (personalBestEvent > 0L) showConfetti = true
     }
-    val useNavigationRail = LocalConfiguration.current.screenWidthDp >= 600
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val useSideNavigation = configuration.smallestScreenWidthDp >= 600 || isLandscape
     val tabs = remember {
         listOf(
             NavigationTab.Timer,
@@ -147,25 +186,19 @@ fun MainAppContainer(
     }
 
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    AppWallpaperLayer(userSettings, wallpaperDarkTheme, Modifier.matchParentSize())
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
         bottomBar = {
-            if (!useNavigationRail) {
-                NavigationBar {
-                    tabs.forEachIndexed { index, tab ->
-                        NavigationBarItem(
-                            selected = selectedTab == index,
-                            onClick = { selectedTab = index },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == index) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = tab.title
-                                )
-                            },
-                            label = { Text(tab.title) }
-                        )
-                    }
-                }
+            if (!useSideNavigation) {
+                FloatingTabBar(
+                    settings = userSettings,
+                    darkTheme = wallpaperDarkTheme,
+                    tabs = tabs,
+                    selectedTab = selectedTab,
+                    onTabSelected = { selectedTab = it }
+                )
             }
         }
     ) { innerPadding ->
@@ -174,33 +207,29 @@ fun MainAppContainer(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (useNavigationRail) {
-                NavigationRail {
-                    tabs.forEachIndexed { index, tab ->
-                        NavigationRailItem(
-                            selected = selectedTab == index,
-                            onClick = { selectedTab = index },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selectedTab == index) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = tab.title
-                                )
-                            },
-                            label = { Text(tab.title) },
-                            alwaysShowLabel = true
-                        )
-                    }
-                }
+            if (useSideNavigation) {
+                FloatingSideTabBar(
+                    settings = userSettings,
+                    darkTheme = wallpaperDarkTheme,
+                    tabs = tabs,
+                    selectedTab = selectedTab,
+                    onTabSelected = { selectedTab = it }
+                )
             }
             AnimatedContent(
                 targetState = selectedTab,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 transitionSpec = {
                     val direction = if (targetState > initialState) 1 else -1
-                    (fadeIn(tween(200)) + slideInHorizontally(tween(220)) { direction * it / 14 }) togetherWith
-                        (fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { -direction * it / 14 })
+                    if (useSideNavigation) {
+                        (fadeIn(tween(110)) + slideInVertically(tween(130)) { direction * it / 32 }) togetherWith
+                            (fadeOut(tween(80)) + slideOutVertically(tween(100)) { -direction * it / 32 })
+                    } else {
+                        (fadeIn(tween(110)) + slideInHorizontally(tween(130)) { direction * it / 28 }) togetherWith
+                            (fadeOut(tween(80)) + slideOutHorizontally(tween(100)) { -direction * it / 28 })
+                    }
                 },
-                label = "Main screen transition"
+                label = "Fast tab transition"
             ) { destination ->
                 when (destination) {
                     0 -> TimerScreen(
@@ -227,4 +256,243 @@ fun MainAppContainer(
         }
     }
 }
+
+@Composable
+private fun FloatingTabBar(
+    settings: UserSettings,
+    darkTheme: Boolean,
+    tabs: List<NavigationTab>,
+    selectedTab: Int,
+    onTabSelected: (Int) -> Unit
+) {
+    val outerShape = RoundedCornerShape(32.dp)
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val wallpaperUri = if (landscape) {
+        settings.landscapeWallpaperUri ?: settings.portraitWallpaperUri
+    } else {
+        settings.portraitWallpaperUri ?: settings.landscapeWallpaperUri
+    }
+    val wallpaperScale = if (landscape) settings.landscapeWallpaperScale else settings.portraitWallpaperScale
+    val wallpaperOffsetX = if (landscape) settings.landscapeWallpaperOffsetX else settings.portraitWallpaperOffsetX
+    val wallpaperOffsetY = if (landscape) settings.landscapeWallpaperOffsetY else settings.portraitWallpaperOffsetY
+    val wallpaperRotation = if (landscape) settings.landscapeWallpaperRotation else settings.portraitWallpaperRotation
+    Box(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 4.dp),
+            shape = outerShape,
+            color = if (wallpaperUri == null) {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f)
+            } else Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = if (wallpaperUri == null) 2.dp else 0.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .pointerInput(selectedTab, tabs.size) {
+                    var horizontalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val threshold = 48.dp.toPx()
+                            if (horizontalDrag > threshold) onTabSelected((selectedTab + 1).coerceAtMost(tabs.lastIndex))
+                            if (horizontalDrag < -threshold) onTabSelected((selectedTab - 1).coerceAtLeast(0))
+                            horizontalDrag = 0f
+                        },
+                        onDragCancel = { horizontalDrag = 0f },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            horizontalDrag += dragAmount
+                        }
+                    )
+                    }
+                ) {
+            if (wallpaperUri != null) {
+                WallpaperImage(
+                    uri = wallpaperUri,
+                    scale = wallpaperScale,
+                    offsetX = wallpaperOffsetX,
+                    offsetY = wallpaperOffsetY,
+                    modifier = Modifier.fillMaxSize().blur(16.dp),
+                    rotationDegrees = wallpaperRotation.toFloat(),
+                    contentScale = ContentScale.Crop
+                )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        MaterialTheme.colorScheme.surface.copy(alpha = if (darkTheme) 0.56f else 0.48f)
+                    )
+                )
+            }
+            val itemWidth: Dp = maxWidth / tabs.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = itemWidth * selectedTab,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+                label = "Tab selection indicator"
+            )
+            Surface(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .padding(4.dp)
+                    .width(itemWidth - 8.dp)
+                    .fillMaxHeight(),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f),
+                tonalElevation = 0.dp
+            ) {}
+            Row(Modifier.fillMaxSize().zIndex(1f)) {
+                tabs.forEachIndexed { index, tab ->
+                    val selected = selectedTab == index
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(interactionSource = null, indication = null) { onTabSelected(index) },
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = tab.title,
+                            modifier = Modifier.size(21.dp),
+                            tint = if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = tab.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingSideTabBar(
+    settings: UserSettings,
+    darkTheme: Boolean,
+    tabs: List<NavigationTab>,
+    selectedTab: Int,
+    onTabSelected: (Int) -> Unit
+) {
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val wallpaperUri = if (landscape) {
+        settings.landscapeWallpaperUri ?: settings.portraitWallpaperUri
+    } else {
+        settings.portraitWallpaperUri ?: settings.landscapeWallpaperUri
+    }
+    val wallpaperScale = if (landscape) settings.landscapeWallpaperScale else settings.portraitWallpaperScale
+    val wallpaperOffsetX = if (landscape) settings.landscapeWallpaperOffsetX else settings.portraitWallpaperOffsetX
+    val wallpaperOffsetY = if (landscape) settings.landscapeWallpaperOffsetY else settings.portraitWallpaperOffsetY
+    val wallpaperRotation = if (landscape) settings.landscapeWallpaperRotation else settings.portraitWallpaperRotation
+
+    Box(
+        modifier = Modifier.width(82.dp).fillMaxHeight().padding(vertical = 14.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier.width(66.dp).heightIn(max = 360.dp).fillMaxHeight(0.82f),
+            shape = RoundedCornerShape(32.dp),
+            color = if (wallpaperUri == null) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f)
+            else Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = if (wallpaperUri == null) 2.dp else 0.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize().pointerInput(selectedTab, tabs.size) {
+                    var verticalDrag = 0f
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            val threshold = 40.dp.toPx()
+                                if (verticalDrag < -threshold) onTabSelected((selectedTab - 1).coerceAtLeast(0))
+                                if (verticalDrag > threshold) onTabSelected((selectedTab + 1).coerceAtMost(tabs.lastIndex))
+                            verticalDrag = 0f
+                        },
+                        onDragCancel = { verticalDrag = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            verticalDrag += dragAmount
+                        }
+                    )
+                },
+                contentAlignment = androidx.compose.ui.Alignment.TopCenter
+            ) {
+                if (wallpaperUri != null) {
+                    WallpaperImage(
+                        uri = wallpaperUri,
+                        scale = wallpaperScale,
+                        offsetX = wallpaperOffsetX,
+                        offsetY = wallpaperOffsetY,
+                        modifier = Modifier.fillMaxSize().blur(16.dp),
+                        rotationDegrees = wallpaperRotation.toFloat(),
+                        contentScale = ContentScale.Crop
+                    )
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            MaterialTheme.colorScheme.surface.copy(alpha = if (darkTheme) 0.56f else 0.48f)
+                        )
+                    )
+                }
+                val itemHeight = maxHeight / tabs.size
+                val indicatorOffset by animateDpAsState(
+                    targetValue = itemHeight * selectedTab,
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+                    label = "Side tab indicator"
+                )
+                Surface(
+                    modifier = Modifier
+                        .offset(y = indicatorOffset)
+                        .padding(5.dp)
+                        .fillMaxWidth()
+                        .height(itemHeight - 10.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+                ) {}
+                Column(Modifier.fillMaxSize().zIndex(1f)) {
+                    tabs.forEachIndexed { index, tab ->
+                        val selected = selectedTab == index
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                                .clickable(interactionSource = null, indication = null) { onTabSelected(index) },
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = tab.title,
+                                modifier = Modifier.size(21.dp),
+                                tint = if (selected) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                tab.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 

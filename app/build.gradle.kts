@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.cubyy.timer"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.cubyy.timer"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 4
-        versionName = "v1.4.0 - BETA"
+        targetSdk = 37
+        versionCode = 5
+        versionName = "v1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

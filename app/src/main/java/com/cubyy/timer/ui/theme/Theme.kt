@@ -63,6 +63,7 @@ fun CubyyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     colorTheme: String = "DYNAMIC",
+    appFont: String = "SANS",
     content: @Composable () -> Unit
 ) {
     val baseColorScheme = when {
@@ -77,7 +78,7 @@ fun CubyyTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = typographyForAppFont(appFont),
         content = content
     )
 }

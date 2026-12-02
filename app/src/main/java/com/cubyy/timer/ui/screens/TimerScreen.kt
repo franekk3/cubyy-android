@@ -117,6 +117,7 @@ import com.cubyy.timer.scramble.WcaEvent
 import com.cubyy.timer.ui.theme.TimerGreen
 import com.cubyy.timer.ui.theme.TimerOrange
 import com.cubyy.timer.ui.theme.TimerRed
+import com.cubyy.timer.ui.theme.fontFamilyFor
 
 @Composable
 fun TimerScreen(
@@ -132,6 +133,9 @@ fun TimerScreen(
     val virtualCube by timerEngine.virtualCube.collectAsState()
     val cubeTurnAnimation by timerEngine.cubeTurnAnimation.collectAsState()
     val userSettings by timerEngine.userSettings.collectAsState()
+    val timerFontFamily = fontFamilyFor(
+        if (userSettings.timerFont == "APP") userSettings.appFont else userSettings.timerFont
+    )
     val scrambleProgress by timerEngine.scrambleProgress.collectAsState()
     val showTouchPenaltyEditor by timerEngine.showTouchPenaltyEditor.collectAsState()
     val lastSolve by timerEngine.lastSolve.collectAsState()
@@ -186,7 +190,8 @@ fun TimerScreen(
 
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
-    val isTablet = configuration.screenWidthDp >= 600
+    val isTablet = configuration.smallestScreenWidthDp >= 600
+    val isPhoneLandscape = isLandscape && !isTablet
     val quickStatsScale = if (!isTablet && configuration.screenHeightDp < 700) 0.94f else 1f
     val context = LocalContext.current
     // Keep the touch pad active after a solve so a new attempt can start while
@@ -201,6 +206,7 @@ fun TimerScreen(
     } else Modifier
     val effectiveCubeScale = userSettings.cubeScale * when {
         isTablet -> 0.495f
+        isPhoneLandscape -> 0.62f
         isLandscape -> 0.90f
         else -> 1f
     }
@@ -235,7 +241,10 @@ fun TimerScreen(
                 .widthIn(max = 1120.dp)
                 .fillMaxSize()
                 .align(Alignment.TopCenter)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(
+                    horizontal = if (isPhoneLandscape) 10.dp else 20.dp,
+                    vertical = if (isPhoneLandscape) 5.dp else 16.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -244,6 +253,7 @@ fun TimerScreen(
                 currentSession = currentSession.name,
                 connectedDeviceName = connectedDevice?.name,
                 batteryLevel = connectedDevice?.batteryPercent ?: -1,
+                compact = isPhoneLandscape,
                 onSessionClick = { if (status != TimerStatus.RUNNING) showSessionDialog = true },
                 onSmartCubeClick = { showCubeDialog = true },
                 onNewScrambleClick = { timerEngine.newScramble() }
@@ -265,7 +275,7 @@ fun TimerScreen(
                 Card(
                     modifier = Modifier
                         .then(if (isTablet) Modifier.width(tabletScrambleWidth) else Modifier.fillMaxWidth())
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = if (isPhoneLandscape) 4.dp else 12.dp)
                         .clickable {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("Scramble", scramble))
@@ -277,7 +287,7 @@ fun TimerScreen(
                     )
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(if (isPhoneLandscape) 8.dp else 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         if (isMultiBlindScramble && status != TimerStatus.RUNNING) {
@@ -352,7 +362,11 @@ fun TimerScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(
-                                        if (!isTablet) Modifier.heightIn(max = if (isMultiBlind) 72.dp else 84.dp)
+                                        if (!isTablet) Modifier.heightIn(max = when {
+                                            isPhoneLandscape -> if (isMultiBlind) 42.dp else 52.dp
+                                            isMultiBlind -> 72.dp
+                                            else -> 84.dp
+                                        })
                                             .verticalScroll(rememberScrollState())
                                         else if (isMultiBlind) Modifier.heightIn(max = 320.dp)
                                             .verticalScroll(rememberScrollState())
@@ -382,7 +396,7 @@ fun TimerScreen(
                     }
                 }
             } else {
-                Spacer(modifier = Modifier.height(48.dp))
+                Spacer(modifier = Modifier.height(if (isPhoneLandscape) 8.dp else 48.dp))
             }
 
             // Timer and connected-cube preview share the available center area.
@@ -403,7 +417,9 @@ fun TimerScreen(
                             timerTextColor = timerTextColor,
                             penalty = lastSolve?.penalty ?: Penalty.NONE,
                             hideTimeWhileSolving = userSettings.hideTimerDuringSolve,
-                            fontScale = userSettings.timerFontScale,
+                            fontScale = userSettings.timerFontScale * if (isPhoneLandscape) 0.78f else 1f,
+                            fontFamily = timerFontFamily,
+                            compactLayout = isPhoneLandscape,
                             showPenaltyEditor = showTouchPenaltyEditor && connectedDevice?.isTimer != false && lastSolve != null,
                             onPenaltyChange = timerEngine::setLastSolvePenalty,
                             onDeleteSolve = { showDeleteSolveDialog = true }
@@ -452,7 +468,9 @@ fun TimerScreen(
                         timerTextColor = timerTextColor,
                         penalty = lastSolve?.penalty ?: Penalty.NONE,
                         hideTimeWhileSolving = userSettings.hideTimerDuringSolve,
-                        fontScale = userSettings.timerFontScale,
+                        fontScale = userSettings.timerFontScale * if (isPhoneLandscape) 0.78f else 1f,
+                        fontFamily = timerFontFamily,
+                        compactLayout = isPhoneLandscape,
                         showPenaltyEditor = showTouchPenaltyEditor && connectedDevice?.isTimer != false && lastSolve != null,
                         onPenaltyChange = timerEngine::setLastSolvePenalty,
                         onDeleteSolve = { showDeleteSolveDialog = true }
@@ -495,12 +513,13 @@ fun TimerScreen(
             BottomStatsSection(
                 sessionStats = sessionStats,
                 isTablet = isTablet,
-                useHorizontalStats = isTablet || connectedDevice?.isTimer == false,
+                useHorizontalStats = isTablet || isPhoneLandscape || connectedDevice?.isTimer == false,
                 eventId = currentSession.eventId,
                 scramble = scramble,
                 showScrambleImage = connectedDevice?.isTimer != false && scramble.isNotBlank(),
                 touchTimerModifier = touchTimerModifier,
-                quickStatsScale = quickStatsScale
+                quickStatsScale = quickStatsScale,
+                compactLayout = isPhoneLandscape
             )
         }
 
@@ -665,6 +684,8 @@ private fun TimerReadout(
     penalty: Penalty,
     hideTimeWhileSolving: Boolean,
     fontScale: Float,
+    fontFamily: FontFamily,
+    compactLayout: Boolean,
     showPenaltyEditor: Boolean,
     onPenaltyChange: (Penalty) -> Unit,
     onDeleteSolve: () -> Unit
@@ -698,17 +719,17 @@ private fun TimerReadout(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 96.dp),
+                .heightIn(min = if (compactLayout) 62.dp else 96.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = displayText,
                 fontSize = (when {
                     status == TimerStatus.RUNNING && hideTimeWhileSolving -> 32.sp
-                    status == TimerStatus.READY || status == TimerStatus.HOLDING -> 54.sp
-                    else -> 74.sp
+                    status == TimerStatus.READY || status == TimerStatus.HOLDING -> if (compactLayout) 42.sp else 54.sp
+                    else -> if (compactLayout) 56.sp else 74.sp
                 }) * fontScale,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = fontFamily,
                 fontWeight = FontWeight.Bold,
                 color = timerTextColor,
                 textAlign = TextAlign.Center
@@ -747,7 +768,11 @@ private fun TimerReadout(
                     label = { Text("DNF") }
                 )
                 IconButton(onClick = onDeleteSolve, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete last solve")
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "Delete last solve",
+                        tint = Color(0xFF777777)
+                    )
                 }
             }
         }
@@ -805,6 +830,7 @@ private fun TopBarSection(
     currentSession: String,
     connectedDeviceName: String?,
     batteryLevel: Int,
+    compact: Boolean,
     onSessionClick: () -> Unit,
     onSmartCubeClick: () -> Unit,
     onNewScrambleClick: () -> Unit
@@ -818,10 +844,10 @@ private fun TopBarSection(
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier.padding(end = 8.dp).clickable(onClick = onSessionClick)
+            modifier = Modifier.padding(end = if (compact) 4.dp else 8.dp).clickable(onClick = onSessionClick)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = if (compact) 8.dp else 14.dp, vertical = if (compact) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -858,7 +884,7 @@ private fun TopBarSection(
         modifier = Modifier.clickable { onSmartCubeClick() }.animateContentSize(tween(180))
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 4.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -904,7 +930,7 @@ private fun TopBarSection(
                 onClick = onNewScrambleClick,
                 modifier = Modifier
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                    .size(36.dp)
+                    .size(if (compact) 30.dp else 36.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Refresh,
@@ -926,7 +952,8 @@ private fun BottomStatsSection(
     scramble: String,
     showScrambleImage: Boolean,
     touchTimerModifier: Modifier = Modifier,
-    quickStatsScale: Float = 1f
+    quickStatsScale: Float = 1f,
+    compactLayout: Boolean = false
 ) {
     val statItems = listOf(
         "Ao5" to (sessionStats.currentAo5?.let { Solve.formatMillis(it) } ?: "-"),
@@ -939,8 +966,8 @@ private fun BottomStatsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 1120.dp)
-                .height(128.dp)
-                .padding(vertical = 8.dp)
+                .height(if (compactLayout) 68.dp else 128.dp)
+                .padding(vertical = if (compactLayout) 2.dp else 8.dp)
                 .then(touchTimerModifier),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -957,7 +984,7 @@ private fun BottomStatsSection(
                     eventId = eventId,
                     scramble = scramble,
                     imageScale = 1f,
-                    modifier = Modifier.width(176.dp).fillMaxHeight().padding(6.dp)
+                    modifier = Modifier.width(if (compactLayout) 150.dp else 176.dp).fillMaxHeight().padding(if (compactLayout) 2.dp else 6.dp)
                 )
             }
         }

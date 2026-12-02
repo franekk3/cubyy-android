@@ -4,13 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
@@ -193,13 +186,21 @@ fun HistoryScreen(
                     onClick = { newSessionEventId = currentSession.eventId; showNewSessionDialog = true },
                     enabled = !timerRunning
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "New Session")
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = "New Session",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
                 IconButton(
                     onClick = { showClearConfirmDialog = true },
                     enabled = sessionSolves.isNotEmpty()
                 ) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear Session")
+                    Icon(
+                        Icons.Default.DeleteSweep,
+                        contentDescription = "Clear Session",
+                        tint = MaterialTheme.colorScheme.error
+                    )
                 }
             }
         }
@@ -216,33 +217,29 @@ fun HistoryScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        AnimatedContent(
-            targetState = selectedStatsPage,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            transitionSpec = {
-                (fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 14 }) togetherWith
-                    (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 14 })
-            },
-            label = "Statistics page"
-        ) { page ->
-            if (page == 0) {
-                Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (selectedStatsPage == 0) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SessionActivityHeatmap(
-                        solves = sessionSolves,
-                        selectedDate = selectedActivityDate,
-                        onDateSelected = { selectedActivityDate = it }
-                    )
-                    selectedActivityDate?.let { date ->
-                        DaySummaryCard(
-                            date = date,
-                            solves = sessionSolves.filter { it.localDate() == date }
+                    item {
+                        SessionActivityHeatmap(
+                            solves = sessionSolves,
+                            selectedDate = selectedActivityDate,
+                            onDateSelected = { selectedActivityDate = it }
                         )
                     }
-                    SolveTimeTrendChart(sessionSolves)
-                    SessionStatsCard(sessionStats, sessionSolves)
+                    selectedActivityDate?.let { date ->
+                        item {
+                            DaySummaryCard(
+                                date = date,
+                                solves = sessionSolves.filter { it.localDate() == date }
+                            )
+                        }
+                    }
+                    item { SolveTimeTrendChart(sessionSolves) }
+                    item { SessionStatsCard(sessionStats, sessionSolves) }
                 }
             } else if (sessionSolves.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -420,12 +417,20 @@ private fun SessionActivityHeatmap(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.44f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Text("Activity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Activity",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Text("Daily solves · last 12 months", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text("${solves.size} total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -502,7 +507,10 @@ private fun DaySummaryCard(date: LocalDate, solves: List<Solve>) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.58f))
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.464f),
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -528,7 +536,10 @@ private fun SolveTimeTrendChart(solves: List<Solve>) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text("Solve trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -620,7 +631,10 @@ private fun SessionStatsCard(stats: SessionStats, solves: List<Solve>) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -692,7 +706,8 @@ private fun SolveHistoryItem(
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+            contentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {
         Row(
@@ -760,7 +775,7 @@ private fun SolveDetailContent(
     onShare: () -> Unit
 ) {
     val context = LocalContext.current
-    val isTablet = LocalConfiguration.current.screenWidthDp >= 600
+    val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val scrambleImageWidthFraction = if (isTablet) 0.45f else 0.75f
     val replayMoves = remember(solve.id, solve.reconstruction) {
         solve.reconstruction.orEmpty().split("\\s+".toRegex()).mapNotNull(CubeMove::fromNotation)
@@ -839,7 +854,10 @@ private fun SolveDetailContent(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                contentColor = MaterialTheme.colorScheme.onSurface
+            )
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Row(
@@ -885,7 +903,10 @@ private fun SolveDetailContent(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(

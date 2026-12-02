@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
-import kotlinx.coroutines.delay
 import com.cubyy.timer.smartcube.model.CubeMove
 import com.cubyy.timer.smartcube.model.CubeColor
 import com.cubyy.timer.smartcube.model.CubeFace
@@ -123,9 +122,13 @@ private fun CubeIsometric3D(
 
     LaunchedEffect(autoRotate) {
         if (autoRotate) {
+            var previousFrameNanos = 0L
             while (true) {
-                delay(32)
-                yaw += 0.0035f
+                val frameNanos = androidx.compose.runtime.withFrameNanos { it }
+                if (previousFrameNanos != 0L) {
+                    yaw += (frameNanos - previousFrameNanos) / 1_000_000_000f * 0.11f
+                }
+                previousFrameNanos = frameNanos
             }
         }
     }
