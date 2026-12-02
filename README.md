@@ -74,11 +74,9 @@ Import accepts Cubyy and csTimer-compatible JSON backups, maps known event ident
 ## Screenshots
 
 <p align="center">
-  <img src="https://github.com/franekk3/cubyy-android/blob/main/media/phone1.png?raw=true" width="19%" />
-  <img src="https://github.com/franekk3/cubyy-android/blob/main/media/phone2.png?raw=true" width="19%" />
-  <img src="https://github.com/franekk3/cubyy-android/blob/main/media/phone3.png?raw=true" width="19%" />
-  <img src="https://github.com/franekk3/cubyy-android/blob/main/media/phone4.png?raw=true" width="19%" />
-  <img src="https://github.com/franekk3/cubyy-android/blob/main/media/phone5.png?raw=true" width="19%" />
+  <img src="https://github.com/franekk3/cubyy-android/blob/main/media/phone1.png?raw=true" width="30%" />
+  <img src="https://github.com/franekk3/cubyy-android/blob/main/media/phone2.png?raw=true" width="30%" />
+  <img src="https://github.com/franekk3/cubyy-android/blob/main/media/phone3.png?raw=true" width="30%" />
 </p>
 
 ## Build
