@@ -15,7 +15,7 @@ Cubyy is an open-source speedcubing timer for Android, built with Kotlin, Jetpac
 <a href="https://github.com/franekk3/cubyy-android/releases/latest">
 <img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" height="60" alt="Get it on GitHub">
 </a>
-<a href="https://rookieenough.github.io/Orion-Data/redirect.html?id=com.cubyy.timer">
+<a href="https://rookieenough.github.io/Orion-Data/app/?id=cubyy">
 <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" height="45" alt="Get it on Orion Store">
 </a>
 </div>
