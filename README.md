@@ -1,10 +1,24 @@
 # Cubyy
 
 Cubyy is an open-source speedcubing timer for Android, built with Kotlin, Jetpack Compose, and Material 3. It combines touch timing, Bluetooth smart-cube support, the GAN Halo Timer, TNoodle scrambles, per-event sessions, detailed solve analysis, and csTimer-compatible backups.
-
+<div align="center">
+  
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-brightgreen.svg)](https://developer.android.com)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Download APK](https://img.shields.io/badge/Download-APK-success?style=for-the-badge&logo=android)](https://github.com/franekk3/cubyy-android/releases/latest)
+
+</div>
+
+<div align="center">
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.cubyy.timer%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffranekk3%2Fcubyy-android%22%2C%22author%22%3A%22franekk3%22%2C%22name%22%3A%22Cubyy%22%7D">
+<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="60" alt="Get it on Obtainium">
+</a>
+<a href="https://github.com/franekk3/cubyy-android/releases/latest">
+<img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" height="60" alt="Get it on GitHub">
+</a>
+<a href="https://rookieenough.github.io/Orion-Data/redirect.html?id=com.cubyy.timer">
+<img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" height="45" alt="Get it on Orion Store">
+</a>
+</div>
 
 ## Highlights
 
