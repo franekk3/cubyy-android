@@ -9,15 +9,9 @@ Cubyy is an open-source speedcubing timer for Android, built with Kotlin, Jetpac
 </div>
 
 <div align="center">
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.cubyy.timer%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffranekk3%2Fcubyy-android%22%2C%22author%22%3A%22franekk3%22%2C%22name%22%3A%22Cubyy%22%7D">
-<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="60" alt="Get it on Obtainium">
-</a>
-<a href="https://github.com/franekk3/cubyy-android/releases/latest">
-<img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" height="60" alt="Get it on GitHub">
-</a>
-<a href="https://rookieenough.github.io/Orion-Data/app/?id=cubyy">
-<img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" height="45" alt="Get it on Orion Store">
-</a>
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.cubyy.timer%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffranekk3%2Fcubyy-android%22%2C%22author%22%3A%22franekk3%22%2C%22name%22%3A%22Cubyy%22%7D"><img src="https://github.com/franekk3/franekk3.github.io/blob/main/icons/get-it-on-obtainium.png?raw=true" height="60" alt="Get it on Obtainium"></a>
+<a href="https://github.com/franekk3/cubyy-android/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" height="60" alt="Get it on GitHub"></a>
+<a href="https://rookieenough.github.io/Orion-Data/app/?id=cubyy"><img src="https://github.com/franekk3/franekk3.github.io/blob/main/icons/get-it-on-orion.png?raw=true" height="60" alt="Get it on Orion Store"></a>
 </div>
 
 ## Highlights
