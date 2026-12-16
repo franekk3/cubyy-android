@@ -1,0 +1,174 @@
+package com.cubyy.timer.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import com.cubyy.timer.ui.localization.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.cubyy.timer.data.PuzzleSession
+import com.cubyy.timer.data.Solve
+import com.cubyy.timer.scramble.WcaEvent
+import java.util.Calendar
+
+@Composable
+internal fun OverallStatisticsSection(solves: List<Solve>, sessions: List<PuzzleSession>) {
+    val now = remember { System.currentTimeMillis() }
+    val chart = remember(solves, now) { activityForLast30Days(solves, now) }
+    val totalDuration = remember(solves) { solves.sumOf { it.timeMillis.coerceAtLeast(0L) } }
+    val cubeGroups = remember(solves) {
+        solves.groupBy { it.eventId }.map { (eventId, items) ->
+            Breakdown(WcaEvent.fromId(eventId).label, items.size, items.sumOf { it.timeMillis.coerceAtLeast(0L) })
+        }.sortedByDescending { it.count }
+    }
+    val sessionGroups = remember(solves, sessions) {
+        solves.groupBy { it.sessionId }.map { (id, items) ->
+            val session = sessions.firstOrNull { it.id == id }
+            val eventName = WcaEvent.fromId(items.first().eventId).label
+            Breakdown(
+                label = "$eventName · ${session?.name ?: items.first().sessionName}",
+                count = items.size,
+                duration = items.sumOf { it.timeMillis.coerceAtLeast(0L) }
+            )
+        }.sortedByDescending { it.count }
+    }
+    val activeDays = chart.count { it > 0 }
+    val bestSingle = solves.asSequence().filter { it.penalty.name != "DNF" }.minOfOrNull { it.effectiveTimeMillis }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(
+            "All saved solves, combined across every puzzle and session.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SummaryMetric("Solves", solves.size.toString(), Modifier.weight(1f))
+            SummaryMetric("Time spent", formatDuration(totalDuration), Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SummaryMetric("Active days · 30d", activeDays.toString(), Modifier.weight(1f))
+            SummaryMetric("Best single", bestSingle?.let(Solve::formatMillis) ?: "—", Modifier.weight(1f))
+        }
+        StatisticsCard(title = "By puzzle", subtitle = "Solve count and recorded time") {
+            if (cubeGroups.isEmpty()) EmptyStatisticsText() else cubeGroups.forEach {
+                BreakdownRow(it, solves.size)
+            }
+        }
+        StatisticsCard(title = "By session", subtitle = "Sessions from all puzzles") {
+            if (sessionGroups.isEmpty()) EmptyStatisticsText() else sessionGroups.forEach {
+                BreakdownRow(it, solves.size)
+            }
+        }
+    }
+}
+
+private data class Breakdown(val label: String, val count: Int, val duration: Long)
+
+@Composable
+private fun SummaryMetric(label: String, value: String, modifier: Modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatisticsCard(title: String, subtitle: String, content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f))
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun BreakdownRow(item: Breakdown, totalCount: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(item.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            Text("${item.count}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LinearProgressIndicator(
+                progress = { (item.count.toFloat() / totalCount.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                modifier = Modifier.weight(1f).height(5.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+            Text(formatDuration(item.duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun EmptyStatisticsText() {
+    Text("Saved solves will appear here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private fun activityForLast30Days(solves: List<Solve>, now: Long): List<Int> {
+    val calendar = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+    val counts = IntArray(30)
+    val dayIndexes = buildMap<Pair<Int, Int>, Int> {
+        repeat(30) { index ->
+            put(calendar.get(Calendar.YEAR) to calendar.get(Calendar.DAY_OF_YEAR), 29 - index)
+            calendar.add(Calendar.DAY_OF_YEAR, -1)
+        }
+    }
+    solves.forEach { solve ->
+        val day = Calendar.getInstance().apply {
+            timeInMillis = solve.timestamp
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val index = dayIndexes[day.get(Calendar.YEAR) to day.get(Calendar.DAY_OF_YEAR)]
+        if (index != null) counts[index]++
+    }
+    return counts.toList()
+}
+
+private fun formatDuration(millis: Long): String {
+    val totalMinutes = millis.coerceAtLeast(0L) / 60_000L
+    val days = totalMinutes / (60 * 24)
+    val hours = (totalMinutes / 60) % 24
+    val minutes = totalMinutes % 60
+    return when {
+        days > 0 -> "${days}d ${hours}h"
+        totalMinutes >= 60 -> "${totalMinutes / 60}h ${minutes}m"
+        else -> "${totalMinutes}m"
+    }
+}

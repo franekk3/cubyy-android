@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.cubyy.timer.ui.localization.Text
+import com.cubyy.timer.ui.localization.LocalAppLanguage
+import com.cubyy.timer.ui.localization.localize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -145,7 +147,7 @@ private fun WcaScrambleImage(
         } else {
             Image(
                 bitmap = image!!,
-                contentDescription = "2D scramble diagram",
+                contentDescription = localize("2D scramble diagram", LocalAppLanguage.current),
                 modifier = Modifier.fillMaxSize().graphicsLayer {
                     scaleX = imageScale
                     scaleY = imageScale

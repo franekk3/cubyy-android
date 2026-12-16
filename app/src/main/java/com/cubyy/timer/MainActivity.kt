@@ -13,6 +13,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -50,14 +52,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import com.cubyy.timer.ui.localization.Text
+import com.cubyy.timer.ui.localization.LocalAppLanguage
+import com.cubyy.timer.ui.localization.FirstRunSetupDialog
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -68,6 +75,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import com.cubyy.timer.data.SettingsRepository
@@ -83,6 +91,7 @@ import com.cubyy.timer.ui.components.ConfettiOverlay
 import com.cubyy.timer.ui.components.AppWallpaperLayer
 import com.cubyy.timer.ui.components.WallpaperImage
 import com.cubyy.timer.ui.theme.CubyyTheme
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -111,18 +120,21 @@ class MainActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
 
-            CubyyTheme(
-                darkTheme = isDark,
-                dynamicColor = settings.colorTheme == "DYNAMIC",
-                colorTheme = settings.colorTheme,
-                appFont = settings.appFont
-            ) {
-                MainAppContainer(
-                    timerEngine = timerEngine,
-                    solveRepository = solveRepository,
-                    settingsRepository = settingsRepository,
-                    smartCubeManager = smartCubeManager
-                )
+            CompositionLocalProvider(LocalAppLanguage provides settings.language) {
+                SideEffect { Locale.setDefault(Locale.forLanguageTag(settings.language)) }
+                CubyyTheme(
+                    darkTheme = isDark,
+                    dynamicColor = settings.colorTheme == "DYNAMIC",
+                    colorTheme = settings.colorTheme,
+                    appFont = settings.appFont
+                ) {
+                    MainAppContainer(
+                        timerEngine = timerEngine,
+                        solveRepository = solveRepository,
+                        settingsRepository = settingsRepository,
+                        smartCubeManager = smartCubeManager
+                    )
+                }
             }
         }
     }
@@ -161,6 +173,8 @@ fun MainAppContainer(
     smartCubeManager: SmartCubeManager
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var settingsRootRequest by remember { mutableIntStateOf(0) }
+    val tabStateHolder = rememberSaveableStateHolder()
     val userSettings by settingsRepository.settings.collectAsState()
     val wallpaperDarkTheme = when (userSettings.themeMode) {
         "DARK" -> true
@@ -197,7 +211,10 @@ fun MainAppContainer(
                     darkTheme = wallpaperDarkTheme,
                     tabs = tabs,
                     selectedTab = selectedTab,
-                    onTabSelected = { selectedTab = it }
+                    onTabSelected = {
+                        selectedTab = it
+                        if (it == 2) settingsRootRequest++
+                    }
                 )
             }
         }
@@ -213,7 +230,10 @@ fun MainAppContainer(
                     darkTheme = wallpaperDarkTheme,
                     tabs = tabs,
                     selectedTab = selectedTab,
-                    onTabSelected = { selectedTab = it }
+                    onTabSelected = {
+                        selectedTab = it
+                        if (it == 2) settingsRootRequest++
+                    }
                 )
             }
             AnimatedContent(
@@ -222,37 +242,59 @@ fun MainAppContainer(
                 transitionSpec = {
                     val direction = if (targetState > initialState) 1 else -1
                     if (useSideNavigation) {
-                        (fadeIn(tween(110)) + slideInVertically(tween(130)) { direction * it / 32 }) togetherWith
-                            (fadeOut(tween(80)) + slideOutVertically(tween(100)) { -direction * it / 32 })
+                        (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(210, easing = FastOutSlowInEasing)) { direction * it / 12 }) togetherWith
+                            (fadeOut(tween(125, easing = FastOutLinearInEasing)) +
+                                slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -direction * it / 12 })
                     } else {
-                        (fadeIn(tween(110)) + slideInHorizontally(tween(130)) { direction * it / 28 }) togetherWith
-                            (fadeOut(tween(80)) + slideOutHorizontally(tween(100)) { -direction * it / 28 })
+                        (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(tween(210, easing = FastOutSlowInEasing)) { direction * it / 12 }) togetherWith
+                            (fadeOut(tween(125, easing = FastOutLinearInEasing)) +
+                                slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { -direction * it / 12 })
                     }
                 },
+                contentKey = { it },
                 label = "Fast tab transition"
             ) { destination ->
-                when (destination) {
-                    0 -> TimerScreen(
-                        timerEngine = timerEngine,
-                        solveRepository = solveRepository,
-                        smartCubeManager = smartCubeManager
-                    )
-                    1 -> HistoryScreen(
-                        solveRepository = solveRepository,
-                        cubeAppearance = userSettings.cubeAppearance,
-                        smartCubeConnected = connectedDevice?.isTimer == false,
-                        timerRunning = timerStatus == TimerStatus.RUNNING
-                    )
-                    2 -> SettingsScreen(
-                        settingsRepository = settingsRepository,
-                        solveRepository = solveRepository
-                    )
+                tabStateHolder.SaveableStateProvider(destination) {
+                    when (destination) {
+                        0 -> TimerScreen(
+                            timerEngine = timerEngine,
+                            solveRepository = solveRepository,
+                            smartCubeManager = smartCubeManager
+                        )
+                        1 -> HistoryScreen(
+                            solveRepository = solveRepository,
+                            cubeAppearance = userSettings.cubeAppearance,
+                            smartCubeConnected = connectedDevice?.isTimer == false,
+                            timerRunning = timerStatus == TimerStatus.RUNNING
+                        )
+                        2 -> SettingsScreen(
+                            settingsRepository = settingsRepository,
+                            solveRepository = solveRepository,
+                        smartCubeManager = smartCubeManager,
+                            rootRequest = settingsRootRequest
+                        )
+                    }
                 }
             }
         }
     }
         if (showConfetti) {
             ConfettiOverlay(personalBestEvent) { showConfetti = false }
+        }
+        if (!userSettings.setupCompleted) {
+            FirstRunSetupDialog(
+                settings = userSettings,
+                onSkip = settingsRepository::completeFirstRunSetup,
+                onComplete = { language, themeMode, colorTheme, appFont ->
+                    settingsRepository.updateLanguage(language)
+                    settingsRepository.updateTheme(themeMode)
+                    settingsRepository.updateColorTheme(colorTheme)
+                    settingsRepository.updateAppFont(appFont)
+                    settingsRepository.completeFirstRunSetup()
+                }
+            )
         }
     }
 }
@@ -298,7 +340,7 @@ private fun FloatingTabBar(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(58.dp)
                     .pointerInput(selectedTab, tabs.size) {
                     var horizontalDrag = 0f
                     detectHorizontalDragGestures(
@@ -333,14 +375,14 @@ private fun FloatingTabBar(
                 )
             }
             val itemWidth: Dp = maxWidth / tabs.size
-            val indicatorOffset by animateDpAsState(
+            val indicatorOffset = animateDpAsState(
                 targetValue = itemWidth * selectedTab,
                 animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
                 label = "Tab selection indicator"
             )
             Surface(
                 modifier = Modifier
-                    .offset(x = indicatorOffset)
+                    .offset { IntOffset(x = indicatorOffset.value.roundToPx(), y = 0) }
                     .padding(4.dp)
                     .width(itemWidth - 8.dp)
                     .fillMaxHeight(),
@@ -450,14 +492,14 @@ private fun FloatingSideTabBar(
                     )
                 }
                 val itemHeight = maxHeight / tabs.size
-                val indicatorOffset by animateDpAsState(
+                val indicatorOffset = animateDpAsState(
                     targetValue = itemHeight * selectedTab,
                     animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
                     label = "Side tab indicator"
                 )
                 Surface(
                     modifier = Modifier
-                        .offset(y = indicatorOffset)
+                        .offset { IntOffset(x = 0, y = indicatorOffset.value.roundToPx()) }
                         .padding(5.dp)
                         .fillMaxWidth()
                         .height(itemHeight - 10.dp),

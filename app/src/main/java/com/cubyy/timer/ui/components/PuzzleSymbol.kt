@@ -10,15 +10,31 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun PuzzleSymbol(eventId: String, modifier: Modifier = Modifier) {
     val symbolColor = MaterialTheme.colorScheme.onSurface
+    val exactPuzzleSymbol = when (eventId) {
+        "skewb" -> com.cubyy.timer.R.drawable.ic_skewb
+        "megaminx" -> com.cubyy.timer.R.drawable.ic_megaminx
+        "square1" -> com.cubyy.timer.R.drawable.ic_square1
+        "clock" -> com.cubyy.timer.R.drawable.ic_clock
+        "fto" -> com.cubyy.timer.R.drawable.ic_fto
+        "pyraminx" -> com.cubyy.timer.R.drawable.ic_pyraminx
+        else -> null
+    }
+    if (exactPuzzleSymbol != null) {
+        Icon(
+            painter = painterResource(exactPuzzleSymbol),
+            contentDescription = null,
+            modifier = modifier.fillMaxSize(),
+            tint = symbolColor
+        )
+        return
+    }
     Canvas(modifier = modifier.fillMaxSize()) {
         val side = minOf(size.width, size.height) * 0.72f
         val left = (size.width - side) / 2f
@@ -104,54 +120,6 @@ fun PuzzleSymbol(eventId: String, modifier: Modifier = Modifier) {
                 val lowerLeft = Offset(left, bottom)
                 val lowerRight = Offset(right, bottom)
                 triangleGrid(apex, lowerLeft, lowerRight, divisions = 3)
-            }
-            eventId == "skewb" -> {
-                val diamond = listOf(
-                    Offset(center.x, top), Offset(right, center.y),
-                    Offset(center.x, bottom), Offset(left, center.y)
-                )
-                polygon(diamond)
-                diamond.forEach { point -> drawLine(symbolColor, point, center, stroke.width) }
-            }
-            eventId == "megaminx" -> {
-                val points = (0 until 5).map { index ->
-                    val angle = -PI / 2 + index * 2 * PI / 5
-                    Offset(center.x + side * 0.48f * cos(angle).toFloat(), center.y + side * 0.48f * sin(angle).toFloat())
-                }
-                polygon(points)
-                val inner = (0 until 5).map { index ->
-                    val angle = -PI / 2 + index * 2 * PI / 5
-                    Offset(center.x + side * 0.19f * cos(angle).toFloat(), center.y + side * 0.19f * sin(angle).toFloat())
-                }
-                polygon(inner)
-                points.forEachIndexed { index, point ->
-                    drawLine(symbolColor, point, inner[index], stroke.width)
-                    val nextOuter = points[(index + 1) % points.size]
-                    val nextInner = inner[(index + 1) % inner.size]
-                    drawLine(
-                        symbolColor,
-                        Offset((point.x + nextOuter.x) / 2f, (point.y + nextOuter.y) / 2f),
-                        Offset((inner[index].x + nextInner.x) / 2f, (inner[index].y + nextInner.y) / 2f),
-                        stroke.width
-                    )
-                }
-            }
-            eventId == "square1" -> {
-                val digitWidth = side * 0.48f
-                val digitHeight = side * 0.78f
-                val digitLeft = center.x - digitWidth / 2f
-                val digitTop = center.y - digitHeight / 2f
-                val digitRight = digitLeft + digitWidth
-                val digitBottom = digitTop + digitHeight
-                val digitStroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                val one = Path().apply {
-                    moveTo(digitLeft, digitTop + digitHeight * 0.22f)
-                    lineTo(center.x, digitTop)
-                    lineTo(center.x, digitBottom)
-                    moveTo(digitLeft + digitWidth * 0.18f, digitBottom)
-                    lineTo(digitRight - digitWidth * 0.12f, digitBottom)
-                }
-                drawPath(one, symbolColor, style = digitStroke)
             }
             eventId == "fto" -> {
                 val diamond = listOf(

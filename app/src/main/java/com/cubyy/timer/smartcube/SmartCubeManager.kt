@@ -28,6 +28,7 @@ import com.cubyy.timer.smartcube.protocols.GiikerProtocol
 import com.cubyy.timer.smartcube.protocols.MoyuProtocol
 import com.cubyy.timer.smartcube.protocols.SmartCubeProtocol
 import com.cubyy.timer.smartcube.protocols.SmartTimerEvent
+import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -43,6 +44,8 @@ class SmartCubeManager(private val context: Context) {
         private const val BATTERY_REFRESH_PERIOD = 60_000L
         private const val PREFS_NAME = "smart_cube_connection"
         private const val KEY_LAST_CUBE_ADDRESS = "last_cube_address"
+        private const val KEY_LAST_CUBE_NAME = "last_cube_name"
+        private const val KEY_LAST_CUBE_IS_TIMER = "last_cube_is_timer"
     }
 
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -75,6 +78,7 @@ class SmartCubeManager(private val context: Context) {
 
     private var activeGatt: BluetoothGatt? = null
     private var activeProtocol: SmartCubeProtocol? = null
+    private var connectionDeviceHint: SmartCubeDevice? = null
     private val batteryRefreshRunnable = object : Runnable {
         override fun run() {
             val gatt = activeGatt
@@ -201,7 +205,12 @@ class SmartCubeManager(private val context: Context) {
             null
         } ?: return
         _isConnecting.value = true
-        connectionPreferences.edit().putString(KEY_LAST_CUBE_ADDRESS, device.address).apply()
+        connectionDeviceHint = device
+        connectionPreferences.edit()
+            .putString(KEY_LAST_CUBE_ADDRESS, device.address)
+            .putString(KEY_LAST_CUBE_NAME, device.name)
+            .putBoolean(KEY_LAST_CUBE_IS_TIMER, device.isTimer)
+            .apply()
         try {
             activeGatt = bleDevice.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
         } catch (error: SecurityException) {
@@ -220,14 +229,39 @@ class SmartCubeManager(private val context: Context) {
             Log.w(TAG, "Saved smart cube address is invalid", error)
             null
         } ?: return false
-        connect(
-            SmartCubeDevice(
-                address = address,
-                name = device.name ?: "Smart Cube",
-                brand = SmartCubeDevice.identifyBrand(device.name)
-            )
-        )
+        val savedName = connectionPreferences.getString(KEY_LAST_CUBE_NAME, null)
+        val name = savedName ?: device.name ?: "Smart Cube"
+        val isTimer = if (connectionPreferences.contains(KEY_LAST_CUBE_IS_TIMER)) {
+            connectionPreferences.getBoolean(KEY_LAST_CUBE_IS_TIMER, false)
+        } else {
+            SmartCubeDevice.isGanTimer(name)
+        }
+        connect(SmartCubeDevice(
+            address = address,
+            name = name,
+            brand = SmartCubeDevice.identifyBrand(name),
+            isTimer = isTimer
+        ))
         return true
+    }
+
+    fun exportConnectionBackupData(): JSONObject = JSONObject()
+        .put("address", connectionPreferences.getString(KEY_LAST_CUBE_ADDRESS, null) ?: JSONObject.NULL)
+        .put("name", connectionPreferences.getString(KEY_LAST_CUBE_NAME, null) ?: JSONObject.NULL)
+        .put("isTimer", connectionPreferences.getBoolean(KEY_LAST_CUBE_IS_TIMER, false))
+
+    fun restoreConnectionBackupData(data: JSONObject) {
+        val address = data.optString("address").takeUnless { data.isNull("address") || it.isBlank() }
+        require(address == null || address.matches(Regex("(?i)^[0-9A-F]{2}(:[0-9A-F]{2}){5}$"))) {
+            "The saved smart cube address in this backup is invalid."
+        }
+        val editor = connectionPreferences.edit().clear()
+        if (address != null) {
+            editor.putString(KEY_LAST_CUBE_ADDRESS, address.uppercase(java.util.Locale.ROOT))
+            data.optString("name").takeIf(String::isNotBlank)?.let { editor.putString(KEY_LAST_CUBE_NAME, it) }
+            editor.putBoolean(KEY_LAST_CUBE_IS_TIMER, data.optBoolean("isTimer", false))
+        }
+        editor.apply()
     }
 
     private fun hasBluetoothConnectPermission(): Boolean =
@@ -242,6 +276,7 @@ class SmartCubeManager(private val context: Context) {
         activeGatt = null
         activeProtocol?.reset()
         activeProtocol = null
+        connectionDeviceHint = null
         _connectedDevice.value = null
         _cubeOrientation.value = null
         _hasGyroscope.value = false
@@ -251,6 +286,13 @@ class SmartCubeManager(private val context: Context) {
     private val gattCallback = object : BluetoothGattCallback() {
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            // A GATT callback from a previous connection can arrive after a reconnect.
+            // Never let it overwrite the state or protocol of the current device.
+            if (gatt !== activeGatt) {
+                Log.d(TAG, "Ignoring callback from a stale GATT connection")
+                gatt.close()
+                return
+            }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 Log.d(TAG, "Connected to GATT server. Discovering services...")
                 gatt.discoverServices()
@@ -268,6 +310,11 @@ class SmartCubeManager(private val context: Context) {
 
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            if (gatt !== activeGatt) {
+                Log.d(TAG, "Ignoring service discovery from a stale GATT connection")
+                gatt.close()
+                return
+            }
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 Log.e(TAG, "Service discovery failed with status $status")
                 _isConnecting.value = false
@@ -275,9 +322,14 @@ class SmartCubeManager(private val context: Context) {
             }
 
             val services = gatt.services.map { it.uuid }
+            // The chosen/saved device is authoritative. Scan results can be stale or may
+            // contain a generic name for hardware whose BLE services overlap another device.
+            val connectionHint = connectionDeviceHint?.takeIf { it.address == gatt.device.address }
             val advertisedDevice = _discoveredDevices.value.firstOrNull { it.address == gatt.device.address }
-            val connectedName = gatt.device.name ?: advertisedDevice?.name
-            val isTimer = advertisedDevice?.isTimer == true || SmartCubeDevice.isGanTimer(connectedName)
+            val bluetoothName = gatt.device.name?.takeIf { it.isNotBlank() }
+            val isTimer = connectionHint?.isTimer == true || advertisedDevice?.isTimer == true ||
+                SmartCubeDevice.isGanTimer(bluetoothName) || SmartCubeDevice.isGanTimer(connectionHint?.name) ||
+                SmartCubeDevice.isGanTimer(advertisedDevice?.name)
             val matchingProtocol = if (isTimer) {
                 protocols.filterIsInstance<GanTimerProtocol>().firstOrNull { it.handlesService(services) }
             } else {
@@ -295,7 +347,21 @@ class SmartCubeManager(private val context: Context) {
                     return
                 }
 
-                val resolvedName = if (isTimer) "GAN Halo Timer" else connectedName ?: matchingProtocol.name
+                val resolvedName = if (isTimer) {
+                    "GAN Halo Timer"
+                } else {
+                    sequenceOf(connectionHint?.name, bluetoothName, advertisedDevice?.name)
+                        .filterNotNull()
+                        .firstOrNull { candidate ->
+                            candidate.isNotBlank() && protocols.none { candidate.equals(it.name, ignoreCase = true) }
+                        }
+                        ?: when {
+                            services.contains(GiikerProtocol.SERVICE_DATA) -> "GiiKER Smart Cube"
+                            services.contains(GanGen1Protocol.SERVICE_DATA) || services.contains(GanGen2Protocol.SERVICE_V2DATA) -> "GAN Smart Cube"
+                            services.contains(MoyuProtocol.SERVICE_UUID) -> "MoYu Smart Cube"
+                            else -> "Smart Cube"
+                        }
+                }
                 val connectedBrand = when {
                     services.contains(GiikerProtocol.SERVICE_DATA) -> SmartCubeBrand.GIIKER
                     services.contains(GanGen1Protocol.SERVICE_DATA) || services.contains(GanGen2Protocol.SERVICE_V2DATA) -> SmartCubeBrand.GAN
@@ -343,6 +409,7 @@ class SmartCubeManager(private val context: Context) {
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray
         ) {
+            if (gatt !== activeGatt) return
             val protocol = activeProtocol ?: return
             protocol.onTimerCharacteristicChanged(characteristic, value)?.let { _timerEvents.tryEmit(it) }
             val moves = protocol.onCharacteristicChanged(gatt, characteristic, value)
@@ -362,6 +429,7 @@ class SmartCubeManager(private val context: Context) {
             descriptor: android.bluetooth.BluetoothGattDescriptor,
             status: Int
         ) {
+            if (gatt !== activeGatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 Log.e(TAG, "Descriptor write failed with status $status")
                 gatt.disconnect()
@@ -375,6 +443,7 @@ class SmartCubeManager(private val context: Context) {
             characteristic: BluetoothGattCharacteristic,
             status: Int
         ) {
+            if (gatt !== activeGatt) return
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 activeProtocol?.onCharacteristicRead(gatt, characteristic)
             }

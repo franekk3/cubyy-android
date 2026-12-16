@@ -70,7 +70,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.cubyy.timer.ui.localization.Text
+import com.cubyy.timer.ui.localization.LocalAppLanguage
+import com.cubyy.timer.ui.localization.localize
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -770,7 +772,7 @@ private fun TimerReadout(
                 IconButton(onClick = onDeleteSolve, modifier = Modifier.size(40.dp)) {
                     Icon(
                         Icons.Default.Delete,
-                        contentDescription = "Delete last solve",
+                        contentDescription = localize("Delete last solve", LocalAppLanguage.current),
                         tint = Color(0xFF777777)
                     )
                 }
@@ -852,7 +854,7 @@ private fun TopBarSection(
             ) {
                 Icon(
                     imageVector = Icons.Default.FolderOpen,
-                    contentDescription = "Select session",
+                    contentDescription = localize("Select session", LocalAppLanguage.current),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -895,7 +897,7 @@ private fun TopBarSection(
                     ) { connected ->
                         Icon(
                             imageVector = if (connected) Icons.Default.BluetoothConnected else Icons.Default.Bluetooth,
-                            contentDescription = "Bluetooth device",
+                            contentDescription = localize("Bluetooth device", LocalAppLanguage.current),
                             modifier = Modifier.size(16.dp),
                             tint = if (connected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -934,7 +936,7 @@ private fun TopBarSection(
             ) {
                 Icon(
                     imageVector = Icons.Default.Refresh,
-                    contentDescription = "New Scramble",
+                    contentDescription = localize("New Scramble", LocalAppLanguage.current),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
@@ -1090,7 +1092,7 @@ private fun SmartCubeConnectionDialog(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
                                                     Icons.Default.BatteryFull,
-                                                    contentDescription = "Battery",
+                                                    contentDescription = localize("Battery", LocalAppLanguage.current),
                                                     modifier = Modifier.size(16.dp),
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )

@@ -2,9 +2,14 @@ package com.cubyy.timer.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
+import android.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
 
 data class UserSettings(
     val inspectionEnabled: Boolean = false,
@@ -17,6 +22,8 @@ data class UserSettings(
     val scrambleFontScale: Float = 1f,
     val timerFontScale: Float = 1f,
     val appFont: String = "SANS",
+    val language: String = "en",
+    val setupCompleted: Boolean = false,
     val timerFont: String = "APP",
     val cubeAppearance: String = "CLASSIC",
     val themeMode: String = "SYSTEM", // "SYSTEM", "LIGHT", "DARK"
@@ -41,6 +48,7 @@ class SettingsRepository(context: Context) {
     companion object {
         private const val PREFS_NAME = "cubyy_settings"
         private const val KEY_INSPECTION_ENABLED = "inspection_enabled"
+        private const val KEY_INSPECTION_SECONDS = "inspection_seconds"
         private const val KEY_HOLD_MILLIS = "hold_millis"
         private const val KEY_HAPTIC = "haptic"
         private const val KEY_SMART_START = "smart_start"
@@ -53,6 +61,8 @@ class SettingsRepository(context: Context) {
         private const val KEY_SCRAMBLE_FONT_SCALE = "scramble_font_scale"
         private const val KEY_TIMER_FONT_SCALE = "timer_font_scale"
         private const val KEY_APP_FONT = "app_font"
+        private const val KEY_LANGUAGE = "language"
+        private const val KEY_SETUP_COMPLETED = "setup_completed"
         private const val KEY_TIMER_FONT = "timer_font"
         private const val KEY_PORTRAIT_WALLPAPER = "portrait_wallpaper"
         private const val KEY_LANDSCAPE_WALLPAPER = "landscape_wallpaper"
@@ -67,11 +77,14 @@ class SettingsRepository(context: Context) {
         private const val KEY_PORTRAIT_WALLPAPER_OVERLAY = "portrait_wallpaper_overlay"
         private const val KEY_LANDSCAPE_WALLPAPER_OVERLAY = "landscape_wallpaper_overlay"
         private val FONT_OPTIONS = setOf("SANS", "SERIF", "MONO", "CURSIVE")
+        private val SUPPORTED_LANGUAGES = setOf("en", "pl", "de", "es", "fr", "ru", "uk")
         private val TIMER_FONT_OPTIONS = FONT_OPTIONS + "APP"
+        private val COLOR_THEMES = setOf("DYNAMIC", "BLUE", "GREEN", "YELLOW", "RED")
+        private val CUSTOM_COLOR_PATTERN = Regex("CUSTOM:#[0-9A-Fa-f]{6}")
     }
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs: SharedPreferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<UserSettings> = _settings.asStateFlow()
@@ -79,6 +92,7 @@ class SettingsRepository(context: Context) {
     private fun loadSettings(): UserSettings {
         return UserSettings(
             inspectionEnabled = prefs.getBoolean(KEY_INSPECTION_ENABLED, false),
+            inspectionSeconds = prefs.getInt(KEY_INSPECTION_SECONDS, 15).coerceIn(1, 60),
             holdToStartMillis = prefs.getLong(KEY_HOLD_MILLIS, 300L).coerceIn(150L, 750L),
             hapticFeedback = prefs.getBoolean(KEY_HAPTIC, true),
             smartCubeAutoStart = prefs.getBoolean(KEY_SMART_START, true),
@@ -90,10 +104,13 @@ class SettingsRepository(context: Context) {
             timerFontScale = prefs.getFloat(KEY_TIMER_FONT_SCALE, 1f).coerceIn(0.75f, 1.5f),
             appFont = prefs.getString(KEY_APP_FONT, "SANS")
                 ?.takeIf { it in FONT_OPTIONS } ?: "SANS",
+            language = prefs.getString(KEY_LANGUAGE, "en")
+                ?.takeIf { it in SUPPORTED_LANGUAGES } ?: "en",
+            setupCompleted = prefs.getBoolean(KEY_SETUP_COMPLETED, false),
             timerFont = prefs.getString(KEY_TIMER_FONT, "APP")
                 ?.takeIf { it in TIMER_FONT_OPTIONS } ?: "APP",
             themeMode = prefs.getString(KEY_THEME, "SYSTEM") ?: "SYSTEM",
-            colorTheme = prefs.getString(KEY_COLOR_THEME, "DYNAMIC") ?: "DYNAMIC",
+            colorTheme = normalizeColorTheme(prefs.getString(KEY_COLOR_THEME, "DYNAMIC") ?: "DYNAMIC"),
             hideTimerDuringSolve = prefs.getBoolean(KEY_HIDE_TIMER, false),
             portraitWallpaperUri = prefs.getString(KEY_PORTRAIT_WALLPAPER, null),
             landscapeWallpaperUri = prefs.getString(KEY_LANDSCAPE_WALLPAPER, null),
@@ -108,6 +125,166 @@ class SettingsRepository(context: Context) {
             portraitWallpaperOverlayAlpha = loadWallpaperOverlay(KEY_PORTRAIT_WALLPAPER_OVERLAY),
             landscapeWallpaperOverlayAlpha = loadWallpaperOverlay(KEY_LANDSCAPE_WALLPAPER_OVERLAY)
         )
+    }
+
+    fun updateLanguage(language: String) {
+        val value = language.takeIf { it in SUPPORTED_LANGUAGES } ?: "en"
+        _settings.value = _settings.value.copy(language = value)
+        prefs.edit().putString(KEY_LANGUAGE, value).apply()
+    }
+
+    fun completeFirstRunSetup() {
+        _settings.value = _settings.value.copy(setupCompleted = true)
+        prefs.edit().putBoolean(KEY_SETUP_COMPLETED, true).apply()
+    }
+
+    internal fun exportFullBackupData(): JSONObject {
+        val value = _settings.value
+        return JSONObject()
+            .put("inspectionEnabled", value.inspectionEnabled)
+            .put("inspectionSeconds", value.inspectionSeconds)
+            .put("holdToStartMillis", value.holdToStartMillis)
+            .put("hapticFeedback", value.hapticFeedback)
+            .put("smartCubeAutoStart", value.smartCubeAutoStart)
+            .put("smartCubeAutoStop", value.smartCubeAutoStop)
+            .put("cubeScale", value.cubeScale)
+            .put("scrambleFontScale", value.scrambleFontScale)
+            .put("timerFontScale", value.timerFontScale)
+            .put("appFont", value.appFont)
+            .put("language", value.language)
+            .put("timerFont", value.timerFont)
+            .put("cubeAppearance", value.cubeAppearance)
+            .put("themeMode", value.themeMode)
+            .put("colorTheme", value.colorTheme)
+            .put("hideTimerDuringSolve", value.hideTimerDuringSolve)
+            .put("portraitWallpaperUri", value.portraitWallpaperUri ?: JSONObject.NULL)
+            .put("landscapeWallpaperUri", value.landscapeWallpaperUri ?: JSONObject.NULL)
+            .put("portraitWallpaperScale", value.portraitWallpaperScale)
+            .put("portraitWallpaperOffsetX", value.portraitWallpaperOffsetX)
+            .put("portraitWallpaperOffsetY", value.portraitWallpaperOffsetY)
+            .put("landscapeWallpaperScale", value.landscapeWallpaperScale)
+            .put("landscapeWallpaperOffsetX", value.landscapeWallpaperOffsetX)
+            .put("landscapeWallpaperOffsetY", value.landscapeWallpaperOffsetY)
+            .put("portraitWallpaperRotation", value.portraitWallpaperRotation)
+            .put("landscapeWallpaperRotation", value.landscapeWallpaperRotation)
+            .put("portraitWallpaperOverlayAlpha", value.portraitWallpaperOverlayAlpha)
+            .put("landscapeWallpaperOverlayAlpha", value.landscapeWallpaperOverlayAlpha)
+            .put("portraitWallpaperImage", exportWallpaper(value.portraitWallpaperUri))
+            .put("landscapeWallpaperImage", exportWallpaper(value.landscapeWallpaperUri))
+    }
+
+    internal fun parseFullBackupData(data: JSONObject): SettingsRepositoryBackupSnapshot {
+        val defaults = UserSettings()
+        val themeMode = data.optString("themeMode", defaults.themeMode)
+            .takeIf { it in setOf("SYSTEM", "LIGHT", "DARK") } ?: defaults.themeMode
+        val appFont = data.optString("appFont", defaults.appFont)
+            .takeIf { it in FONT_OPTIONS } ?: defaults.appFont
+        val language = data.optString("language", defaults.language)
+            .takeIf { it in SUPPORTED_LANGUAGES } ?: defaults.language
+        val timerFont = data.optString("timerFont", defaults.timerFont)
+            .takeIf { it in TIMER_FONT_OPTIONS } ?: defaults.timerFont
+        val cubeAppearance = data.optString("cubeAppearance", defaults.cubeAppearance)
+            .takeIf { it in setOf("CLASSIC", "STICKERLESS") } ?: defaults.cubeAppearance
+        val settings = UserSettings(
+            inspectionEnabled = data.optBoolean("inspectionEnabled", defaults.inspectionEnabled),
+            inspectionSeconds = data.optInt("inspectionSeconds", defaults.inspectionSeconds).coerceIn(1, 60),
+            holdToStartMillis = data.optLong("holdToStartMillis", defaults.holdToStartMillis).coerceIn(150L, 750L),
+            hapticFeedback = data.optBoolean("hapticFeedback", defaults.hapticFeedback),
+            smartCubeAutoStart = data.optBoolean("smartCubeAutoStart", defaults.smartCubeAutoStart),
+            smartCubeAutoStop = data.optBoolean("smartCubeAutoStop", defaults.smartCubeAutoStop),
+            cubeScale = data.optDouble("cubeScale", defaults.cubeScale.toDouble()).toFloat().coerceIn(0.7f, 1.3f),
+            scrambleFontScale = data.optDouble("scrambleFontScale", defaults.scrambleFontScale.toDouble()).toFloat().coerceIn(0.75f, 1.5f),
+            timerFontScale = data.optDouble("timerFontScale", defaults.timerFontScale.toDouble()).toFloat().coerceIn(0.75f, 1.5f),
+            appFont = appFont,
+            language = language,
+            timerFont = timerFont,
+            cubeAppearance = cubeAppearance,
+            themeMode = themeMode,
+            colorTheme = normalizeColorTheme(data.optString("colorTheme", defaults.colorTheme)),
+            hideTimerDuringSolve = data.optBoolean("hideTimerDuringSolve", defaults.hideTimerDuringSolve),
+            portraitWallpaperUri = data.optString("portraitWallpaperUri").takeUnless { data.isNull("portraitWallpaperUri") || it.isBlank() },
+            landscapeWallpaperUri = data.optString("landscapeWallpaperUri").takeUnless { data.isNull("landscapeWallpaperUri") || it.isBlank() },
+            portraitWallpaperScale = data.optDouble("portraitWallpaperScale", defaults.portraitWallpaperScale.toDouble()).toFloat().coerceIn(0.35f, 6f),
+            portraitWallpaperOffsetX = data.optDouble("portraitWallpaperOffsetX", defaults.portraitWallpaperOffsetX.toDouble()).toFloat().coerceIn(-1f, 1f),
+            portraitWallpaperOffsetY = data.optDouble("portraitWallpaperOffsetY", defaults.portraitWallpaperOffsetY.toDouble()).toFloat().coerceIn(-1f, 1f),
+            landscapeWallpaperScale = data.optDouble("landscapeWallpaperScale", defaults.landscapeWallpaperScale.toDouble()).toFloat().coerceIn(0.35f, 6f),
+            landscapeWallpaperOffsetX = data.optDouble("landscapeWallpaperOffsetX", defaults.landscapeWallpaperOffsetX.toDouble()).toFloat().coerceIn(-1f, 1f),
+            landscapeWallpaperOffsetY = data.optDouble("landscapeWallpaperOffsetY", defaults.landscapeWallpaperOffsetY.toDouble()).toFloat().coerceIn(-1f, 1f),
+            portraitWallpaperRotation = data.optInt("portraitWallpaperRotation", defaults.portraitWallpaperRotation).normalizedRotation(),
+            landscapeWallpaperRotation = data.optInt("landscapeWallpaperRotation", defaults.landscapeWallpaperRotation).normalizedRotation(),
+            portraitWallpaperOverlayAlpha = data.optDouble("portraitWallpaperOverlayAlpha", defaults.portraitWallpaperOverlayAlpha.toDouble()).toFloat().let { if (it < 0f) -1f else it.coerceIn(0f, 0.85f) },
+            landscapeWallpaperOverlayAlpha = data.optDouble("landscapeWallpaperOverlayAlpha", defaults.landscapeWallpaperOverlayAlpha.toDouble()).toFloat().let { if (it < 0f) -1f else it.coerceIn(0f, 0.85f) }
+        )
+        return SettingsRepositoryBackupSnapshot(
+            settings = settings,
+            portraitWallpaperBytes = decodeWallpaper(data, "portraitWallpaperImage"),
+            landscapeWallpaperBytes = decodeWallpaper(data, "landscapeWallpaperImage")
+        )
+    }
+
+    internal fun restoreFullBackupData(snapshot: SettingsRepositoryBackupSnapshot) {
+        val restored = snapshot.settings.copy(
+            setupCompleted = _settings.value.setupCompleted,
+            portraitWallpaperUri = snapshot.portraitWallpaperBytes?.let { saveWallpaperAsset("portrait", it) }
+                ?: snapshot.settings.portraitWallpaperUri,
+            landscapeWallpaperUri = snapshot.landscapeWallpaperBytes?.let { saveWallpaperAsset("landscape", it) }
+                ?: snapshot.settings.landscapeWallpaperUri
+        )
+        val editor = prefs.edit().clear()
+            .putBoolean(KEY_INSPECTION_ENABLED, restored.inspectionEnabled)
+            .putInt(KEY_INSPECTION_SECONDS, restored.inspectionSeconds)
+            .putLong(KEY_HOLD_MILLIS, restored.holdToStartMillis)
+            .putBoolean(KEY_HAPTIC, restored.hapticFeedback)
+            .putBoolean(KEY_SMART_START, restored.smartCubeAutoStart)
+            .putBoolean(KEY_SMART_STOP, restored.smartCubeAutoStop)
+            .putFloat(KEY_CUBE_SCALE, restored.cubeScale)
+            .putFloat(KEY_SCRAMBLE_FONT_SCALE, restored.scrambleFontScale)
+            .putFloat(KEY_TIMER_FONT_SCALE, restored.timerFontScale)
+            .putString(KEY_APP_FONT, restored.appFont)
+            .putString(KEY_LANGUAGE, restored.language)
+            .putBoolean(KEY_SETUP_COMPLETED, restored.setupCompleted)
+            .putString(KEY_TIMER_FONT, restored.timerFont)
+            .putString(KEY_CUBE_APPEARANCE, restored.cubeAppearance)
+            .putString(KEY_THEME, restored.themeMode)
+            .putString(KEY_COLOR_THEME, restored.colorTheme)
+            .putBoolean(KEY_HIDE_TIMER, restored.hideTimerDuringSolve)
+            .putFloat(KEY_PORTRAIT_WALLPAPER_SCALE, restored.portraitWallpaperScale)
+            .putFloat(KEY_PORTRAIT_WALLPAPER_X, restored.portraitWallpaperOffsetX)
+            .putFloat(KEY_PORTRAIT_WALLPAPER_Y, restored.portraitWallpaperOffsetY)
+            .putFloat(KEY_LANDSCAPE_WALLPAPER_SCALE, restored.landscapeWallpaperScale)
+            .putFloat(KEY_LANDSCAPE_WALLPAPER_X, restored.landscapeWallpaperOffsetX)
+            .putFloat(KEY_LANDSCAPE_WALLPAPER_Y, restored.landscapeWallpaperOffsetY)
+            .putInt(KEY_PORTRAIT_WALLPAPER_ROTATION, restored.portraitWallpaperRotation)
+            .putInt(KEY_LANDSCAPE_WALLPAPER_ROTATION, restored.landscapeWallpaperRotation)
+        if (restored.portraitWallpaperUri != null) editor.putString(KEY_PORTRAIT_WALLPAPER, restored.portraitWallpaperUri)
+        if (restored.landscapeWallpaperUri != null) editor.putString(KEY_LANDSCAPE_WALLPAPER, restored.landscapeWallpaperUri)
+        if (restored.portraitWallpaperOverlayAlpha >= 0f) editor.putFloat(KEY_PORTRAIT_WALLPAPER_OVERLAY, restored.portraitWallpaperOverlayAlpha)
+        if (restored.landscapeWallpaperOverlayAlpha >= 0f) editor.putFloat(KEY_LANDSCAPE_WALLPAPER_OVERLAY, restored.landscapeWallpaperOverlayAlpha)
+        editor.apply()
+        _settings.value = restored
+    }
+
+    private fun exportWallpaper(uriString: String?): Any {
+        if (uriString == null) return JSONObject.NULL
+        val encoded = runCatching {
+            appContext.contentResolver.openInputStream(Uri.parse(uriString))?.use { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
+        }.getOrNull()
+        return encoded ?: JSONObject.NULL
+    }
+
+    private fun decodeWallpaper(data: JSONObject, key: String): ByteArray? {
+        if (data.isNull(key)) return null
+        val encoded = data.optString(key).takeIf(String::isNotBlank) ?: return null
+        require(encoded.length <= 80_000_000) { "A wallpaper image in the backup is too large." }
+        return runCatching { Base64.decode(encoded, Base64.DEFAULT) }
+            .getOrElse { throw IllegalArgumentException("A wallpaper image in the backup is invalid.") }
+    }
+
+    private fun saveWallpaperAsset(name: String, bytes: ByteArray): String {
+        val directory = File(appContext.filesDir, "restored_wallpapers").apply { mkdirs() }
+        val file = File(directory, "${name}_${UUID.randomUUID()}.img")
+        file.writeBytes(bytes)
+        return Uri.fromFile(file).toString()
     }
 
     fun updateInspection(enabled: Boolean) {
@@ -142,9 +319,15 @@ class SettingsRepository(context: Context) {
     }
 
     fun updateColorTheme(theme: String) {
-        val value = theme.takeIf { it in setOf("DYNAMIC", "BLUE", "GREEN", "YELLOW", "RED") } ?: "DYNAMIC"
+        val value = normalizeColorTheme(theme)
         _settings.value = _settings.value.copy(colorTheme = value)
         prefs.edit().putString(KEY_COLOR_THEME, value).apply()
+    }
+
+    private fun normalizeColorTheme(theme: String): String = when {
+        theme in COLOR_THEMES -> theme
+        CUSTOM_COLOR_PATTERN.matches(theme) -> theme.uppercase(java.util.Locale.ROOT)
+        else -> "DYNAMIC"
     }
 
     fun updateHideTimerDuringSolve(hidden: Boolean) {
@@ -249,6 +432,12 @@ class SettingsRepository(context: Context) {
     }
 
 }
+
+internal data class SettingsRepositoryBackupSnapshot(
+    val settings: UserSettings,
+    val portraitWallpaperBytes: ByteArray?,
+    val landscapeWallpaperBytes: ByteArray?
+)
 
 private fun Int.normalizedRotation(): Int = ((this % 360) + 360) % 360
 

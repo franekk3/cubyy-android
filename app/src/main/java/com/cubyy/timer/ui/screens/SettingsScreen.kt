@@ -4,10 +4,18 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
@@ -23,13 +31,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,16 +55,28 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.cubyy.timer.ui.localization.Text
+import com.cubyy.timer.ui.localization.LocalAppLanguage
+import com.cubyy.timer.ui.localization.localize
+import com.cubyy.timer.ui.localization.supportedLanguages
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Rotate90DegreesCw
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,13 +90,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.window.DialogProperties
 import com.cubyy.timer.data.SettingsRepository
 import com.cubyy.timer.data.SolveRepository
 import com.cubyy.timer.data.CsTimerImportSummary
 import com.cubyy.timer.data.CsTimerBackup
 import com.cubyy.timer.data.CsTimerBackupImport
+import com.cubyy.timer.data.FullAppBackup
+import com.cubyy.timer.data.FullAppBackupDocument
+import com.cubyy.timer.smartcube.SmartCubeManager
 import com.cubyy.timer.smartcube.model.VirtualCube
 import com.cubyy.timer.scramble.WcaEvent
 import com.cubyy.timer.ui.components.VirtualCubeView
@@ -83,16 +115,36 @@ import com.cubyy.timer.ui.theme.fontFamilyFor
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: SolveRepository) {
+fun SettingsScreen(
+    settingsRepository: SettingsRepository,
+    solveRepository: SolveRepository,
+    smartCubeManager: SmartCubeManager,
+    rootRequest: Int
+) {
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val settings by settingsRepository.settings.collectAsState()
     val sessions by solveRepository.sessions.collectAsState()
     val solves by solveRepository.solves.collectAsState()
     val context = LocalContext.current
-    val settingsListState = rememberLazyListState()
+    var selectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
+    val pageListStates = remember { mutableMapOf<SettingsCategory?, LazyListState>() }
+    val settingsListState = pageListStates.getOrPut(selectedCategory) { LazyListState() }
     val coroutineScope = rememberCoroutineScope()
+    var showCustomColorDialog by remember { mutableStateOf(false) }
+    var customHue by remember { mutableStateOf(210f) }
+    var customSaturation by remember { mutableStateOf(0.75f) }
+    var customBrightness by remember { mutableStateOf(0.85f) }
+    var customHexInput by remember { mutableStateOf("") }
+    LaunchedEffect(settings.colorTheme) {
+        customHexInput = parseCustomColor(settings.colorTheme)?.toHexString().orEmpty()
+    }
+    LaunchedEffect(rootRequest) {
+        selectedCategory = null
+        pageListStates.getOrPut(null) { LazyListState() }.scrollToItem(0)
+    }
     var pendingImport by remember { mutableStateOf<CsTimerBackupImport?>(null) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
+    var pendingFullBackup by remember { mutableStateOf<FullAppBackupDocument?>(null) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
@@ -116,6 +168,35 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             }.onFailure {
                 backupMessage = "Export failed: ${it.message ?: "unknown error"}"
             }
+        }
+    }
+
+    val fullBackupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = FullAppBackup.export(settingsRepository, solveRepository, smartCubeManager)
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                    ?: error("Could not open the selected file.")
+            }.onSuccess {
+                backupMessage = "Full app backup exported."
+            }.onFailure {
+                backupMessage = "Full backup export failed: ${it.message ?: "unknown error"}"
+            }
+        }
+    }
+
+    val fullBackupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("Could not read the selected file.")
+                FullAppBackup.parse(json, settingsRepository, solveRepository)
+            }.onSuccess { pendingFullBackup = it }
+                .onFailure { backupMessage = "Full backup restore failed: ${it.message ?: "invalid backup file"}" }
         }
     }
 
@@ -166,31 +247,98 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
         pendingImportJson = null
     }
 
+    val systemBackEnabled = selectedCategory != null && !showCustomColorDialog &&
+        !showWallpaperDialog && !showExportDialog && pendingImport == null && pendingFullBackup == null && backupMessage == null
+    BackHandler(enabled = systemBackEnabled) {
+        selectedCategory = null
+        coroutineScope.launch { pageListStates[null]?.scrollToItem(0) }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
-    LazyColumn(
-        state = settingsListState,
+    AnimatedContent(
+        targetState = selectedCategory,
+        transitionSpec = {
+            val enteringCategory = targetState != null
+            (fadeIn(tween(170)) + slideInHorizontally(tween(210)) { if (enteringCategory) it / 14 else -it / 14 }) togetherWith
+                (fadeOut(tween(120)) + slideOutHorizontally(tween(160)) { if (enteringCategory) -it / 14 else it / 14 })
+        },
         modifier = Modifier
             .widthIn(max = 1000.dp)
             .fillMaxSize()
-            .align(Alignment.TopCenter)
+            .align(Alignment.TopCenter),
+        label = "Settings category transition"
+    ) { displayedCategory ->
+    val displayedListState = pageListStates.getOrPut(displayedCategory) { LazyListState() }
+    LazyColumn(
+        state = displayedListState,
+        contentPadding = PaddingValues(bottom = 104.dp),
+        modifier = Modifier
+            .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "Customize your speedcubing timer and smart cube experience.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (displayedCategory == null) {
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Choose a category to customize your timer.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = {
+                        selectedCategory = null
+                        coroutineScope.launch { settingsListState.scrollToItem(0) }
+                    }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("All sections")
+                    }
+                    Column {
+                        Text(
+                            text = displayedCategory!!.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = displayedCategory!!.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (displayedCategory == null) {
+            SettingsCategory.entries.forEach { category ->
+                item(key = "settings-category-${category.name}") {
+                    SettingsCategoryCard(category) {
+                        selectedCategory = category
+                        coroutineScope.launch { settingsListState.scrollToItem(0) }
+                    }
+                }
+            }
+        }
+
+        // Only the selected category's setting groups are added to the list.
+        if (displayedCategory == SettingsCategory.GENERAL)
+        item {
+            SettingSectionHeader("Language")
+            LanguageSettingCard(
+                languageCode = settings.language,
+                onLanguageSelected = settingsRepository::updateLanguage
             )
         }
 
-        // Section: Timer & Inspection
+        if (displayedCategory == SettingsCategory.GENERAL)
         item {
             SettingSectionHeader("Timer & Inspection")
             Card(
@@ -256,7 +404,7 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             }
         }
 
-        // Section: Smart Cube Automation
+        if (displayedCategory == SettingsCategory.BEHAVIOR)
         item {
             SettingSectionHeader("Smart Cube Automation")
             Card(
@@ -285,6 +433,38 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             }
         }
 
+        if (displayedCategory == SettingsCategory.DATA)
+        item {
+            SettingSectionHeader("Full App Backup")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Back up or restore all sessions, solves, settings, wallpapers, and the saved smart cube.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { fullBackupExportLauncher.launch("Cubyy-full-backup.json") },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Backup all") }
+                        OutlinedButton(
+                            onClick = { fullBackupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Restore") }
+                    }
+                }
+            }
+        }
+
+        if (displayedCategory == SettingsCategory.DATA)
         item {
             SettingSectionHeader("Session Backups")
             Card(
@@ -321,7 +501,8 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             }
         }
 
-        // Section: Virtual cube styles
+        // Appearance category contains the cube preview, theme controls, and wallpaper.
+        if (displayedCategory == SettingsCategory.APPEARANCE)
         item {
             SettingSectionHeader("3D Cube Appearance")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -347,8 +528,9 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
         }
 
         // Section: Appearance & Theme
+        if (displayedCategory == SettingsCategory.APPEARANCE)
         item {
-            SettingSectionHeader("Appearance")
+            SettingSectionHeader("Appearance & Theme")
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -429,25 +611,52 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Dynamic uses colors from your wallpaper. Palettes adapt to light and dark mode.",
+                        text = "Choose a palette or create your own accent color.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     val colorThemes = listOf(
-                        "DYNAMIC" to "Dynamic",
-                        "BLUE" to "Blue",
-                        "GREEN" to "Green",
-                        "YELLOW" to "Yellow",
-                        "RED" to "Red"
+                        Triple("DYNAMIC", "Dynamic", MaterialTheme.colorScheme.primary),
+                        Triple("BLUE", "Blue", Color(0xFF3D6FD5)),
+                        Triple("GREEN", "Green", Color(0xFF27845A)),
+                        Triple("YELLOW", "Yellow", Color(0xFFA38300)),
+                        Triple("RED", "Red", Color(0xFFBA1B1B)),
+                        Triple("CUSTOM", "Custom", parseCustomColor(settings.colorTheme)
+                            ?: Color.hsv(customHue, customSaturation, customBrightness))
                     )
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        colorThemes.forEachIndexed { index, (theme, label) ->
-                            SegmentedButton(
-                                selected = settings.colorTheme == theme,
-                                onClick = { settingsRepository.updateColorTheme(theme) },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = colorThemes.size)
-                            ) {
-                                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    val defaultCustomPickerColor = MaterialTheme.colorScheme.primary
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        colorThemes.chunked(2).forEach { rowOptions ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowOptions.forEach { (theme, label, swatch) ->
+                                    if (theme == "CUSTOM") {
+                                        ColorThemeOptionCard(
+                                            title = parseCustomColor(settings.colorTheme)?.toHexString() ?: "Custom",
+                                            swatch = swatch,
+                                            selected = settings.colorTheme.startsWith("CUSTOM:"),
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                val initialColor = parseCustomColor(settings.colorTheme)
+                                                    ?: defaultCustomPickerColor
+                                                val hsv = FloatArray(3)
+                                                android.graphics.Color.colorToHSV(initialColor.toArgb(), hsv)
+                                                customHue = hsv[0]
+                                                customSaturation = hsv[1]
+                                                customBrightness = hsv[2]
+                                                customHexInput = initialColor.toHexString()
+                                                showCustomColorDialog = true
+                                            }
+                                        )
+                                    } else {
+                                        ColorThemeOptionCard(
+                                            title = label,
+                                            swatch = swatch,
+                                            selected = settings.colorTheme == theme,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = { settingsRepository.updateColorTheme(theme) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -455,6 +664,7 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             }
         }
 
+        if (displayedCategory == SettingsCategory.APPEARANCE)
         item {
             SettingSectionHeader("Wallpaper")
             val hasWallpaper = settings.portraitWallpaperUri != null || settings.landscapeWallpaperUri != null
@@ -499,7 +709,7 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             }
         }
 
-        // Section: About & Supported Hardware
+        if (displayedCategory == SettingsCategory.ABOUT)
         item {
             SettingSectionHeader("About Cubyy")
             Card(
@@ -512,7 +722,7 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Cubyy - Speedcubing Timer v1.0",
+                        text = "Cubyy - Speedcubing Timer v1.1",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -553,11 +763,83 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
             }
         }
     }
+    }
     ScrollToTopButton(
         visible = settingsListState.firstVisibleItemIndex > 1,
         onClick = { coroutineScope.launch { settingsListState.animateScrollToItem(0) } },
         modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp)
     )
+
+    if (showCustomColorDialog) {
+        val previewColor = parseHexColor(customHexInput) ?: Color.hsv(customHue, customSaturation, customBrightness)
+        AlertDialog(
+            onDismissRequest = { showCustomColorDialog = false },
+            title = { Text("Choose custom color") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().height(64.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = previewColor
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            val hexTextColor = if (previewColor.luminance() > 0.48f) Color.Black else Color.White
+                            BasicTextField(
+                                value = customHexInput,
+                                onValueChange = { input ->
+                                    customHexInput = input.uppercase(java.util.Locale.ROOT).filterIndexed { index, char ->
+                                        (char == '#' && index == 0) || char in '0'..'9' || char in 'A'..'F'
+                                    }.take(7)
+                                    parseHexColor(customHexInput)?.let { color ->
+                                        val hsv = FloatArray(3)
+                                        android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+                                        customHue = hsv[0]
+                                        customSaturation = hsv[1]
+                                        customBrightness = hsv[2]
+                                    }
+                                },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.titleMedium.copy(
+                                    color = hexTextColor,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                ),
+                                cursorBrush = SolidColor(hexTextColor),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                                decorationBox = { innerTextField ->
+                                    Box(contentAlignment = Alignment.Center) { innerTextField() }
+                                }
+                            )
+                        }
+                    }
+                    Text("Hue · ${customHue.toInt()}°", style = MaterialTheme.typography.labelLarge)
+                    Slider(value = customHue, onValueChange = {
+                        customHue = it
+                        customHexInput = Color.hsv(it, customSaturation, customBrightness).toHexString()
+                    }, valueRange = 0f..360f)
+                    Text("Saturation · ${(customSaturation * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                    Slider(value = customSaturation, onValueChange = {
+                        customSaturation = it
+                        customHexInput = Color.hsv(customHue, it, customBrightness).toHexString()
+                    }, valueRange = 0f..1f)
+                    Text("Brightness · ${(customBrightness * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                    Slider(value = customBrightness, onValueChange = {
+                        customBrightness = it
+                        customHexInput = Color.hsv(customHue, customSaturation, it).toHexString()
+                    }, valueRange = 0.2f..1f)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    settingsRepository.updateColorTheme("CUSTOM:${previewColor.toHexString()}")
+                    showCustomColorDialog = false
+                }, enabled = parseHexColor(customHexInput) != null) { Text("Apply color") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomColorDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     if (showWallpaperDialog) {
         val selectedUri = if (wallpaperLandscape) settings.landscapeWallpaperUri else settings.portraitWallpaperUri
@@ -860,6 +1142,36 @@ fun SettingsScreen(settingsRepository: SettingsRepository, solveRepository: Solv
         )
     }
 
+    pendingFullBackup?.let { fullBackup ->
+        AlertDialog(
+            onDismissRequest = { pendingFullBackup = null },
+            title = { Text("Restore full app backup?") },
+            text = {
+                Text(
+                    "This replaces the current sessions, solves, app settings, wallpapers, and saved smart cube with the contents of this backup. " +
+                        "It contains ${fullBackup.solveData.sessions.size} sessions and ${fullBackup.solveData.solves.size} solves."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    runCatching {
+                        settingsRepository.restoreFullBackupData(fullBackup.settings)
+                        solveRepository.restoreFullBackupData(fullBackup.solveData)
+                        smartCubeManager.restoreConnectionBackupData(fullBackup.smartCubeData)
+                    }.onSuccess {
+                        backupMessage = "Full app backup restored."
+                    }.onFailure {
+                        backupMessage = "Full backup restore failed: ${it.message ?: "unknown error"}"
+                    }
+                    pendingFullBackup = null
+                }) { Text("Restore backup") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingFullBackup = null }) { Text("Cancel") }
+            }
+        )
+    }
+
     val collisionBackup = pendingImport
     val collisionJson = pendingImportJson
     if (collisionBackup != null && collisionJson != null) {
@@ -1053,6 +1365,164 @@ private fun FontSetting(
 
 private fun CsTimerImportSummary.toMessage(): String =
     "Imported $addedSolves solve(s) into $addedSessions new session(s). Skipped $skippedDuplicates duplicate solve(s)."
+
+@Composable
+private fun LanguageSettingCard(languageCode: String, onLanguageSelected: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLanguage = supportedLanguages.firstOrNull { it.code == languageCode } ?: supportedLanguages.first()
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Language", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Choose app language", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box {
+                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(selectedLanguage.nativeName)
+                        Text("⌄", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    supportedLanguages.forEach { language ->
+                        DropdownMenuItem(
+                            text = { Text(language.nativeName) },
+                            onClick = { onLanguageSelected(language.code); expanded = false }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum class SettingsCategory(val title: String, val description: String) {
+    GENERAL("General", "Timer, inspection, and touch controls"),
+    BEHAVIOR("Behavior", "Automatic smart cube timer actions"),
+    APPEARANCE("Appearance", "Cube style, colors, text, and wallpaper"),
+    DATA("Data", "Import and export solve sessions"),
+    ABOUT("Project Information", "About Cubyy and supported hardware")
+}
+
+@Composable
+private fun ColorThemeOptionCard(
+    title: String,
+    swatch: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Card(
+        onClick = onClick,
+        modifier = if (selected) modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, shape) else modifier,
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(modifier = Modifier.size(22.dp), shape = CircleShape, color = swatch) { }
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = localize("Selected", LocalAppLanguage.current),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun parseCustomColor(theme: String): Color? {
+    if (!theme.startsWith("CUSTOM:")) return null
+    return runCatching { Color(android.graphics.Color.parseColor(theme.substringAfter(':'))) }.getOrNull()
+}
+
+private fun parseHexColor(input: String): Color? {
+    val digits = input.trim().removePrefix("#")
+    if (!digits.matches(Regex("[0-9A-Fa-f]{6}"))) return null
+    return runCatching { Color(android.graphics.Color.parseColor("#$digits")) }.getOrNull()
+}
+
+private fun Color.toHexString(): String =
+    "#%06X".format(java.util.Locale.ROOT, toArgb() and 0xFFFFFF)
+
+@Composable
+private fun SettingsCategoryCard(category: SettingsCategory, onClick: () -> Unit) {
+    val icon = when (category) {
+        SettingsCategory.GENERAL -> Icons.Filled.Timer
+        SettingsCategory.BEHAVIOR -> Icons.Filled.Tune
+        SettingsCategory.APPEARANCE -> Icons.Filled.Palette
+        SettingsCategory.DATA -> Icons.Filled.FolderOpen
+        SettingsCategory.ABOUT -> Icons.Filled.Info
+    }
+
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(15.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = category.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = category.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = localize("Open ${category.title}", LocalAppLanguage.current),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
 @Composable
 private fun SettingSectionHeader(title: String) {

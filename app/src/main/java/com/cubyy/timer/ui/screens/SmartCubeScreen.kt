@@ -45,7 +45,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.cubyy.timer.ui.localization.Text
+import com.cubyy.timer.ui.localization.LocalAppLanguage
+import com.cubyy.timer.ui.localization.localize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -313,7 +315,7 @@ private fun ConnectedDeviceCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Connected",
+                        contentDescription = localize("Connected", LocalAppLanguage.current),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp)
                     )
@@ -340,7 +342,7 @@ private fun ConnectedDeviceCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.BatteryFull,
-                            contentDescription = "Battery",
+                            contentDescription = localize("Battery", LocalAppLanguage.current),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )

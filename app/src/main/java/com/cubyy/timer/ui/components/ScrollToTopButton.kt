@@ -1,5 +1,8 @@
 package com.cubyy.timer.ui.components
 
+import com.cubyy.timer.ui.localization.LocalAppLanguage
+import com.cubyy.timer.ui.localization.localize
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,7 +34,7 @@ fun ScrollToTopButton(
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer
         ) {
-            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Scroll to top")
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = localize("Scroll to top", LocalAppLanguage.current))
         }
     }
 }

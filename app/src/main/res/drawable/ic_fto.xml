@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="500"
+    android:viewportHeight="500">
+    <path android:fillColor="#FF000000" android:pathData="m250 85 55-55h-110zm0 140 55-55h-110zm-140-140 55-55h-110zm280 0 55-55h-110zm-210-52.3 55 55h-110zm140 0 55 55h-110zm-140 122.3 55-55h-110zm140 0 55-55h-110zm-70-52.3 55 55h-110z" />
+    <path android:fillColor="#FF000000" android:pathData="m415 250 55 55v-110zm-140 0 55 55v-110zm140-140 55 55v-110zm0 280 55 55v-110zm52.3-210-55 55v-110zm0 140-55 55v-110zm-122.3-140 55 55v-110zm0 140 55 55v-110zm52.3-70-55 55v-110z" />
+    <path android:fillColor="#FF000000" android:pathData="m85 250-55-55v110zm140 0-55-55v110zm-140 140-55-55v110zm0-280-55-55v110zm-52.3 210 55-55v110zm0-140 55-55v110zm122.3 140-55-55v110zm0-140-55-55v110zm-52.3 70 55-55v110z" />
+    <path android:fillColor="#FF000000" android:pathData="m250 415 55 55h-110zm0-140 55 55h-110zm-140 140 55 55h-110zm280 0 55 55h-110zm-210 52.3 55-55h-110zm140 0 55-55h-110zm-140-122.3 55 55h-110zm140 0 55 55h-110zm-70 52.3 55-55h-110z" />
+</vector>

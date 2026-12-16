@@ -10,6 +10,9 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 
 private val LightColorScheme = lightColorScheme(
@@ -99,7 +102,34 @@ private data class PaletteColors(
 )
 
 private fun ColorScheme.withPalette(name: String, dark: Boolean): ColorScheme {
-    if (name == "GREEN") return this
+    if (name.startsWith("CUSTOM:")) {
+        val custom = runCatching { Color(android.graphics.Color.parseColor(name.substringAfter(':'))) }.getOrNull()
+            ?: return this
+        val container = if (dark) {
+            custom.copy(alpha = 0.38f).compositeOver(Color(0xFF1B1B1F))
+        } else {
+            custom.copy(alpha = 0.16f).compositeOver(Color.White)
+        }
+        val customOnPrimary = if (custom.luminance() > 0.48f) Color.Black else Color.White
+        val customOnContainer = if (container.luminance() > 0.48f) Color.Black else Color.White
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(custom.toArgb(), hsv)
+        val secondary = Color.hsv((hsv[0] + 35f) % 360f, hsv[1] * 0.72f, (hsv[2] * 0.86f).coerceIn(0.25f, 1f))
+        return copy(
+            primary = custom,
+            onPrimary = customOnPrimary,
+            primaryContainer = container,
+            onPrimaryContainer = customOnContainer,
+            secondary = secondary,
+            onSecondary = if (secondary.luminance() > 0.48f) Color.Black else Color.White,
+            secondaryContainer = container,
+            onSecondaryContainer = customOnContainer,
+            tertiary = secondary,
+            onTertiary = if (secondary.luminance() > 0.48f) Color.Black else Color.White,
+            tertiaryContainer = container,
+            onTertiaryContainer = customOnContainer
+        )
+    }
 
     val palette = when (name) {
         "BLUE" -> if (dark) PaletteColors(
@@ -119,6 +149,15 @@ private fun ColorScheme.withPalette(name: String, dark: Boolean): ColorScheme {
             Color(0xFF6A5D00), Color.White, Color(0xFFF5E479), Color(0xFF211B00),
             Color(0xFF625F42), Color.White, Color(0xFFE8E4BF), Color(0xFF1D1C05),
             Color(0xFF795541), Color.White, Color(0xFFFFDBC7), Color(0xFF2D1609)
+        )
+        "GREEN" -> if (dark) PaletteColors(
+            Color(0xFF7ED9A3), Color(0xFF00391F), Color(0xFF00532E), Color(0xFF9AF7BC),
+            Color(0xFF9DD2AE), Color(0xFF173723), Color(0xFF2E4E39), Color(0xFFB9F0C9),
+            Color(0xFFB8CC9A), Color(0xFF283515), Color(0xFF3E4C29), Color(0xFFD4E8B1)
+        ) else PaletteColors(
+            Color(0xFF146C3A), Color.White, Color(0xFFB9F0C9), Color(0xFF00210F),
+            Color(0xFF42664C), Color.White, Color(0xFFC5EBD0), Color(0xFF00210F),
+            Color(0xFF59633E), Color.White, Color(0xFFDCE8BF), Color(0xFF171E08)
         )
         "RED" -> if (dark) PaletteColors(
             Color(0xFFFFB4A8), Color(0xFF690005), Color(0xFF93000A), Color(0xFFFFDAD4),

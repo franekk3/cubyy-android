@@ -57,7 +57,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.cubyy.timer.ui.localization.Text
+import com.cubyy.timer.ui.localization.LocalAppLanguage
+import com.cubyy.timer.ui.localization.localize
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -175,7 +177,7 @@ fun HistoryScreen(
                             onClick = { sessionPendingDelete = currentSession.id },
                             enabled = !timerRunning
                         ) {
-                            Icon(Icons.Default.FolderDelete, contentDescription = "Delete session", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Default.FolderDelete, contentDescription = localize("Delete session", LocalAppLanguage.current), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -188,7 +190,7 @@ fun HistoryScreen(
                 ) {
                     Icon(
                         Icons.Default.Add,
-                        contentDescription = "New Session",
+                        contentDescription = localize("New Session", LocalAppLanguage.current),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -198,7 +200,7 @@ fun HistoryScreen(
                 ) {
                     Icon(
                         Icons.Default.DeleteSweep,
-                        contentDescription = "Clear Session",
+                        contentDescription = localize("Clear Session", LocalAppLanguage.current),
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -207,11 +209,11 @@ fun HistoryScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            listOf("Charts & Stats", "Solves").forEachIndexed { index, label ->
+            listOf("Overall", "Session", "Solves").forEachIndexed { index, label ->
                 SegmentedButton(
                     selected = selectedStatsPage == index,
                     onClick = { selectedStatsPage = index },
-                    shape = SegmentedButtonDefaults.itemShape(index, 2)
+                    shape = SegmentedButtonDefaults.itemShape(index, 3)
                 ) { Text(label) }
             }
         }
@@ -219,6 +221,26 @@ fun HistoryScreen(
         Spacer(modifier = Modifier.height(12.dp))
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (selectedStatsPage == 0) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SessionActivityHeatmap(
+                                solves = allSolves,
+                                selectedDate = selectedActivityDate,
+                                scopeLabel = "Daily solves across all puzzles · last 12 months",
+                                onDateSelected = { selectedActivityDate = it }
+                            )
+                            selectedActivityDate?.let { date ->
+                                DaySummaryCard(date = date, solves = allSolves.filter { it.localDate() == date })
+                            }
+                            OverallStatisticsSection(solves = allSolves, sessions = sessions)
+                        }
+                    }
+                }
+            } else if (selectedStatsPage == 1) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -399,8 +421,11 @@ fun HistoryScreen(
 private fun SessionActivityHeatmap(
     solves: List<Solve>,
     selectedDate: LocalDate?,
+    scopeLabel: String = "Daily solves · last 12 months",
     onDateSelected: (LocalDate) -> Unit
 ) {
+    val appLanguage = LocalAppLanguage.current
+    val appLocale = remember(appLanguage) { Locale.forLanguageTag(appLanguage) }
     val today = remember { LocalDate.now() }
     val firstDate = remember(today) {
         today.minusDays(363).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -418,7 +443,7 @@ private fun SessionActivityHeatmap(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.44f),
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
             contentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {
@@ -431,9 +456,9 @@ private fun SessionActivityHeatmap(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text("Daily solves · last 12 months", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(scopeLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 }
-                Text("${solves.size} total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${solves.size} total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val cellSize = ((maxWidth.value - (weekCount - 1) * 3f) / weekCount).coerceIn(9f, 15f).dp
@@ -447,11 +472,11 @@ private fun SessionActivityHeatmap(
                                     .firstOrNull { it.dayOfMonth == 1 }
                                 if (monthDate != null) {
                                     Text(
-                                        monthDate.format(DateTimeFormatter.ofPattern("MMM", Locale.getDefault())),
+                                        monthDate.format(DateTimeFormatter.ofPattern("MMM", appLocale)),
                                         modifier = Modifier.width(40.dp),
                                         maxLines = 1,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -462,11 +487,11 @@ private fun SessionActivityHeatmap(
                                 } else {
                                     val count = countsByDate[date] ?: 0
                                     val color = when {
-                                        count == 0 -> MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                                        count <= 2 -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.32f)
-                                        count <= 5 -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
-                                        count <= 9 -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.78f)
-                                        else -> MaterialTheme.colorScheme.tertiary
+                                        count == 0 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                                        count <= 2 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                                        count <= 5 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
+                                        count <= 9 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.76f)
+                                        else -> MaterialTheme.colorScheme.primary
                                     }
                                     Box(
                                         modifier = Modifier
@@ -482,19 +507,19 @@ private fun SessionActivityHeatmap(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Text("Less", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Less", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.width(6.dp))
                 listOf(0, 1, 3, 6, 10).forEach { count ->
                     val tileColor = when (count) {
-                        0 -> MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                        1 -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.32f)
-                        3 -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
-                        6 -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.78f)
-                        else -> MaterialTheme.colorScheme.tertiary
+                        0 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                        1 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                        3 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
+                        6 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.76f)
+                        else -> MaterialTheme.colorScheme.primary
                     }
                     Box(Modifier.padding(end = 3.dp).size(10.dp).background(tileColor, RoundedCornerShape(2.dp)))
                 }
-                Text("More", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("More", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -502,26 +527,29 @@ private fun SessionActivityHeatmap(
 
 @Composable
 private fun DaySummaryCard(date: LocalDate, solves: List<Solve>) {
+    val appLanguage = LocalAppLanguage.current
+    val appLocale = remember(appLanguage) { Locale.forLanguageTag(appLanguage) }
     val stats = remember(solves) { StatisticsCalculator.calculateSessionStats(solves) }
     val totalTime = solves.sumOf { it.timeMillis }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.464f),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         )
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "${date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault()))} summary",
+                "${date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", appLocale))} summary",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                StatCell("Solves", solves.size.toString())
-                StatCell("Total time", Solve.formatMillis(totalTime))
-                StatCell("Daily mean", stats.sessionMean?.let(Solve::formatMillis) ?: "-")
+                StatCell("Solves", solves.size.toString(), MaterialTheme.colorScheme.onPrimaryContainer)
+                StatCell("Total time", Solve.formatMillis(totalTime), MaterialTheme.colorScheme.onPrimaryContainer)
+                StatCell("Daily mean", stats.sessionMean?.let(Solve::formatMillis) ?: "-", MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
     }
@@ -612,6 +640,8 @@ private fun ChartLegend(color: Color, label: String) {
 
 @Composable
 private fun SessionStatsCard(stats: SessionStats, solves: List<Solve>) {
+    val appLanguage = LocalAppLanguage.current
+    val appLocale = remember(appLanguage) { Locale.forLanguageTag(appLanguage) }
     val metrics = listOf(
         "Solves" to stats.solveCount.toString(),
         "Mean" to (stats.sessionMean?.let(Solve::formatMillis) ?: "-"),
@@ -626,7 +656,7 @@ private fun SessionStatsCard(stats: SessionStats, solves: List<Solve>) {
         "Ao500" to (StatisticsCalculator.calculateAo500(solves)?.let(Solve::formatMillis) ?: "-"),
         "Ao1000" to (StatisticsCalculator.calculateAo1000(solves)?.let(Solve::formatMillis) ?: "-"),
         "Total time" to Solve.formatMillis(solves.sumOf { it.timeMillis }),
-        "Average TPS" to (stats.averageTps?.let { String.format(Locale.getDefault(), "%.2f", it) } ?: "-")
+        "Average TPS" to (stats.averageTps?.let { String.format(appLocale, "%.2f", it) } ?: "-")
     )
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -675,12 +705,12 @@ private fun SessionStatsCard(stats: SessionStats, solves: List<Solve>) {
 }
 
 @Composable
-private fun StatCell(title: String, value: String) {
+private fun StatCell(title: String, value: String, color: Color = MaterialTheme.colorScheme.onSurface) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = color.copy(alpha = 0.82f)
         )
         Text(
             text = value,
@@ -688,7 +718,7 @@ private fun StatCell(title: String, value: String) {
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold
             ),
-            color = MaterialTheme.colorScheme.onSurface
+            color = color
         )
     }
 }
@@ -700,6 +730,8 @@ private fun SolveHistoryItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val appLanguage = LocalAppLanguage.current
+    val appLocale = remember(appLanguage) { Locale.forLanguageTag(appLanguage) }
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -755,7 +787,7 @@ private fun SolveHistoryItem(
                     }
                 }
 
-                val dateStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(solve.timestamp))
+                val dateStr = SimpleDateFormat("HH:mm", appLocale).format(Date(solve.timestamp))
                 Text(
                     text = dateStr,
                     style = MaterialTheme.typography.bodySmall,
@@ -775,6 +807,8 @@ private fun SolveDetailContent(
     onShare: () -> Unit
 ) {
     val context = LocalContext.current
+    val appLanguage = LocalAppLanguage.current
+    val appLocale = remember(appLanguage) { Locale.forLanguageTag(appLanguage) }
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val scrambleImageWidthFraction = if (isTablet) 0.45f else 0.75f
     val replayMoves = remember(solve.id, solve.reconstruction) {
@@ -816,7 +850,7 @@ private fun SolveDetailContent(
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
 
-        val fullDate = SimpleDateFormat("MMM d, yyyy  HH:mm:ss", Locale.getDefault()).format(Date(solve.timestamp))
+        val fullDate = SimpleDateFormat("MMM d, yyyy  HH:mm:ss", appLocale).format(Date(solve.timestamp))
         Text(
             text = fullDate,
             style = MaterialTheme.typography.bodySmall,
@@ -873,7 +907,7 @@ private fun SolveDetailContent(
                         },
                         modifier = Modifier.size(24.dp)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy Scramble", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.ContentCopy, contentDescription = localize("Copy Scramble", LocalAppLanguage.current), modifier = Modifier.size(16.dp))
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -979,7 +1013,7 @@ private fun SolveDetailContent(
                                 replayIndex = 0
                                 replayAnimation = null
                             }, enabled = replayMoves.isNotEmpty()) {
-                                Icon(Icons.Default.Replay, contentDescription = "Restart replay")
+                                Icon(Icons.Default.Replay, contentDescription = localize("Restart replay", LocalAppLanguage.current))
                             }
                             Text(
                                 "$replayIndex / ${replayMoves.size}",
