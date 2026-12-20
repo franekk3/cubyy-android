@@ -22,31 +22,20 @@ import androidx.compose.ui.unit.dp
 import com.cubyy.timer.data.PuzzleSession
 import com.cubyy.timer.data.Solve
 import com.cubyy.timer.scramble.WcaEvent
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import com.cubyy.timer.data.Penalty
 
 @Composable
 internal fun OverallStatisticsSection(solves: List<Solve>, sessions: List<PuzzleSession>) {
-    val now = remember { System.currentTimeMillis() }
-    val chart = remember(solves, now) { activityForLast30Days(solves, now) }
-    val totalDuration = remember(solves) { solves.sumOf { it.timeMillis.coerceAtLeast(0L) } }
-    val cubeGroups = remember(solves) {
-        solves.groupBy { it.eventId }.map { (eventId, items) ->
-            Breakdown(WcaEvent.fromId(eventId).label, items.size, items.sumOf { it.timeMillis.coerceAtLeast(0L) })
-        }.sortedByDescending { it.count }
-    }
-    val sessionGroups = remember(solves, sessions) {
-        solves.groupBy { it.sessionId }.map { (id, items) ->
-            val session = sessions.firstOrNull { it.id == id }
-            val eventName = WcaEvent.fromId(items.first().eventId).label
-            Breakdown(
-                label = "$eventName · ${session?.name ?: items.first().sessionName}",
-                count = items.size,
-                duration = items.sumOf { it.timeMillis.coerceAtLeast(0L) }
-            )
-        }.sortedByDescending { it.count }
-    }
-    val activeDays = chart.count { it > 0 }
-    val bestSingle = solves.asSequence().filter { it.penalty.name != "DNF" }.minOfOrNull { it.effectiveTimeMillis }
+    val today = remember { LocalDate.now() }
+    val summary = remember(solves, sessions, today) { summarize(solves, sessions, today) }
+    val totalDuration = summary.duration
+    val cubeGroups = summary.cubes
+    val sessionGroups = summary.sessions
+    val activeDays = summary.activeDays
+    val bestSingle = summary.bestSingle
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
@@ -141,24 +130,55 @@ private fun EmptyStatisticsText() {
     Text("Saved solves will appear here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-private fun activityForLast30Days(solves: List<Solve>, now: Long): List<Int> {
-    val calendar = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
-    val counts = IntArray(30)
-    val dayIndexes = buildMap<Pair<Int, Int>, Int> {
-        repeat(30) { index ->
-            put(calendar.get(Calendar.YEAR) to calendar.get(Calendar.DAY_OF_YEAR), 29 - index)
-            calendar.add(Calendar.DAY_OF_YEAR, -1)
-        }
+private data class OverallSummary(
+    val duration: Long,
+    val cubes: List<Breakdown>,
+    val sessions: List<Breakdown>,
+    val activeDays: Int,
+    val bestSingle: Long?
+)
+
+private class Totals(val label: String) {
+    var count = 0
+    var duration = 0L
+    fun add(time: Long) {
+        count++
+        duration += time
     }
-    solves.forEach { solve ->
-        val day = Calendar.getInstance().apply {
-            timeInMillis = solve.timestamp
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    fun breakdown() = Breakdown(label, count, duration)
+}
+
+private fun summarize(solves: List<Solve>, sessions: List<PuzzleSession>, today: LocalDate): OverallSummary {
+    val sessionNames = sessions.associate { it.id to it.name }
+    val cubes = mutableMapOf<String, Totals>()
+    val sessionTotals = mutableMapOf<String, Totals>()
+    val activeDays = BooleanArray(30)
+    val zone = ZoneId.systemDefault()
+    val firstDay = today.minusDays(29).toEpochDay()
+    var duration = 0L
+    var best: Long? = null
+    for (solve in solves) {
+        val time = solve.timeMillis.coerceAtLeast(0L)
+        duration += time
+        if (solve.penalty != Penalty.DNF && (best == null || solve.effectiveTimeMillis < best)) {
+            best = solve.effectiveTimeMillis
         }
-        val index = dayIndexes[day.get(Calendar.YEAR) to day.get(Calendar.DAY_OF_YEAR)]
-        if (index != null) counts[index]++
+        val cube = cubes.getOrPut(solve.eventId) { Totals(WcaEvent.fromId(solve.eventId).label) }
+        cube.add(time)
+        val session = sessionTotals.getOrPut(solve.sessionId) {
+            Totals("${cube.label} · ${sessionNames[solve.sessionId] ?: solve.sessionName}")
+        }
+        session.add(time)
+        val day = Instant.ofEpochMilli(solve.timestamp).atZone(zone).toLocalDate().toEpochDay() - firstDay
+        if (day in 0L..29L) activeDays[day.toInt()] = true
     }
-    return counts.toList()
+    return OverallSummary(
+        duration,
+        cubes.values.map { it.breakdown() }.sortedByDescending { it.count },
+        sessionTotals.values.map { it.breakdown() }.sortedByDescending { it.count },
+        activeDays.count { it },
+        best
+    )
 }
 
 private fun formatDuration(millis: Long): String {

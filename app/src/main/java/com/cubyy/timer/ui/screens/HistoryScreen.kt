@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +29,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,14 +71,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Text as PlainText
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -85,10 +100,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.cubyy.timer.smartcube.model.CubeMove
 import com.cubyy.timer.smartcube.model.VirtualCube
@@ -105,6 +123,8 @@ import com.cubyy.timer.ui.components.ScrollToTopButton
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.util.Date
 import java.util.Locale
 import java.time.DayOfWeek
@@ -130,9 +150,6 @@ fun HistoryScreen(
 
     val sessionSolves = remember(allSolves, currentSession.id) {
         allSolves.filter { it.sessionId == currentSession.id }
-    }
-    val sessionStats = remember(sessionSolves) {
-        StatisticsCalculator.calculateSessionStats(sessionSolves)
     }
 
     var selectedSolve by remember { mutableStateOf<Solve?>(null) }
@@ -261,7 +278,10 @@ fun HistoryScreen(
                         }
                     }
                     item { SolveTimeTrendChart(sessionSolves) }
-                    item { SessionStatsCard(sessionStats, sessionSolves) }
+                    item {
+                        val sessionStats = remember(sessionSolves) { StatisticsCalculator.calculateSessionStats(sessionSolves) }
+                        SessionStatsCard(sessionStats, sessionSolves)
+                    }
                 }
             } else if (sessionSolves.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -273,20 +293,49 @@ fun HistoryScreen(
                     )
                 }
             } else {
+                val indexStyle = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace)
+                val textMeasurer = rememberTextMeasurer()
+                val density = LocalDensity.current
+                val indexWidth = remember(sessionSolves.size, indexStyle, textMeasurer, density) {
+                    val digits = sessionSolves.size.toString().length
+                    val labelWidth = textMeasurer.measure(
+                        text = "#${"8".repeat(digits)}",
+                        style = indexStyle,
+                        softWrap = false,
+                        maxLines = 1
+                    ).size.width
+                    maxOf(42.dp, with(density) { labelWidth.toDp() } + 12.dp)
+                }
+                val appLanguage = LocalAppLanguage.current
+                val rowFormatters = remember(appLanguage) {
+                    val locale = Locale.forLanguageTag(appLanguage)
+                    RowFormatters(
+                        DateTimeFormatter.ofPattern("HH:mm", locale).withZone(ZoneId.systemDefault()),
+                        DecimalFormat("0.0", DecimalFormatSymbols.getInstance(locale))
+                    )
+                }
                 LazyColumn(
                     state = solvesListState,
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    itemsIndexed(
-                        items = sessionSolves.reversed(),
-                        key = { _, solve -> solve.id }
-                    ) { revIndex, solve ->
+                    items(
+                        count = sessionSolves.size,
+                        key = { index -> sessionSolves[sessionSolves.lastIndex - index].id },
+                        contentType = { "solve" }
+                    ) { revIndex ->
+                        val solve = sessionSolves[sessionSolves.lastIndex - revIndex]
                         SolveHistoryItem(
                             index = sessionSolves.size - revIndex,
+                            indexWidth = indexWidth,
                             solve = solve,
+                            formatters = rowFormatters,
                             onClick = { selectedSolve = solve },
-                            modifier = Modifier.animateItem()
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(100),
+                                placementSpec = null,
+                                fadeOutSpec = tween(90)
+                            )
                         )
                     }
                 }
@@ -294,8 +343,11 @@ fun HistoryScreen(
         }
     }
 
+    val showScrollToTop by remember(solvesListState) {
+        derivedStateOf { solvesListState.firstVisibleItemIndex > 2 }
+    }
     ScrollToTopButton(
-        visible = selectedStatsPage == 1 && solvesListState.firstVisibleItemIndex > 2,
+        visible = selectedStatsPage == 2 && showScrollToTop,
         onClick = { coroutineScope.launch { solvesListState.animateScrollToItem(0) } },
         modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp)
     )
@@ -463,44 +515,84 @@ private fun SessionActivityHeatmap(
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val cellSize = ((maxWidth.value - (weekCount - 1) * 3f) / weekCount).coerceIn(9f, 15f).dp
                 val gap = 3.dp
-                Row(Modifier.horizontalScroll(heatmapScrollState), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    repeat(weekCount) { weekIndex ->
-                        val weekStart = firstDate.plusDays(weekIndex * 7L)
-                        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                            Box(Modifier.width(cellSize).height(16.dp)) {
-                                val monthDate = (0..6).asSequence().map { weekStart.plusDays(it.toLong()) }
-                                    .firstOrNull { it.dayOfMonth == 1 }
-                                if (monthDate != null) {
-                                    Text(
-                                        monthDate.format(DateTimeFormatter.ofPattern("MMM", appLocale)),
-                                        modifier = Modifier.width(40.dp),
-                                        maxLines = 1,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                val colors = MaterialTheme.colorScheme
+                val tileColors = listOf(
+                    colors.surfaceVariant.copy(alpha = 0.72f),
+                    colors.primary.copy(alpha = 0.30f),
+                    colors.primary.copy(alpha = 0.52f),
+                    colors.primary.copy(alpha = 0.76f),
+                    colors.primary
+                )
+                val textMeasurer = rememberTextMeasurer()
+                val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurface)
+                val months = remember(firstDate, weekCount, appLocale, textMeasurer, labelStyle) {
+                    (0 until weekCount).mapNotNull { week ->
+                        val start = firstDate.plusDays(week * 7L)
+                        val month = (0..6).asSequence().map { start.plusDays(it.toLong()) }
+                            .firstOrNull { it.dayOfMonth == 1 }
+                        month?.let {
+                            week to textMeasurer.measure(it.format(DateTimeFormatter.ofPattern("MMM", appLocale)), style = labelStyle)
+                        }
+                    }
+                }
+                val selectDate by rememberUpdatedState(onDateSelected)
+                val gridDate = selectedDate?.takeIf { !it.isBefore(firstDate) && !it.isAfter(today) } ?: today
+                val density = LocalDensity.current
+                val cellPx = with(density) { cellSize.toPx() }
+                val gapPx = with(density) { gap.toPx() }
+                val labelHeightPx = with(density) { 16.dp.toPx() }
+                Canvas(
+                    Modifier
+                        .horizontalScroll(heatmapScrollState)
+                        .size(
+                            width = cellSize * weekCount + gap * (weekCount - 1),
+                            height = 16.dp + cellSize * 7 + gap * 7
+                        )
+                        .pointerInput(firstDate, today, cellPx, gapPx) {
+                            detectTapGestures { point ->
+                                val stride = cellPx + gapPx
+                                val week = (point.x / stride).toInt()
+                                val gridY = point.y - labelHeightPx - gapPx
+                                val day = (gridY / stride).toInt()
+                                if (point.x >= 0 && point.x % stride < cellPx && gridY >= 0 &&
+                                    gridY % stride < cellPx && week in 0 until weekCount && day in 0..6
+                                ) {
+                                    val date = firstDate.plusDays(week * 7L + day)
+                                    if (!date.isAfter(today)) selectDate(date)
                                 }
                             }
-                            repeat(7) { dayIndex ->
-                                val date = weekStart.plusDays(dayIndex.toLong())
-                                if (date.isAfter(today)) {
-                                    Spacer(Modifier.size(cellSize))
-                                } else {
-                                    val count = countsByDate[date] ?: 0
-                                    val color = when {
-                                        count == 0 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-                                        count <= 2 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-                                        count <= 5 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.52f)
-                                        count <= 9 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.76f)
-                                        else -> MaterialTheme.colorScheme.primary
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(cellSize)
-                                            .background(color, RoundedCornerShape(3.dp))
-                                            .then(if (date == selectedDate) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp)) else Modifier)
-                                            .clickable { onDateSelected(date) }
-                                    )
-                                }
+                        }
+                        .semantics {
+                            contentDescription = gridDate.toString()
+                            customActions = listOf(-1L, 1L).mapNotNull { step ->
+                                val date = gridDate.plusDays(step)
+                                if (date.isBefore(firstDate) || date.isAfter(today)) null
+                                else CustomAccessibilityAction(date.toString()) { selectDate(date); true }
+                            }
+                        }
+                ) {
+                    val stride = cellPx + gapPx
+                    for ((week, layout) in months) {
+                        drawText(layout, topLeft = Offset(week * stride, 0f))
+                    }
+                    for (week in 0 until weekCount) {
+                        for (day in 0..6) {
+                            val date = firstDate.plusDays(week * 7L + day)
+                            if (date.isAfter(today)) continue
+                            val count = countsByDate[date] ?: 0
+                            val colorIndex = when {
+                                count == 0 -> 0
+                                count <= 2 -> 1
+                                count <= 5 -> 2
+                                count <= 9 -> 3
+                                else -> 4
+                            }
+                            val origin = Offset(week * stride, labelHeightPx + gapPx + day * stride)
+                            val radius = CornerRadius(3.dp.toPx())
+                            val tileSize = Size(cellPx, cellPx)
+                            drawRoundRect(tileColors[colorIndex], origin, tileSize, radius)
+                            if (date == selectedDate) {
+                                drawRoundRect(colors.primary, origin, tileSize, radius, style = Stroke(1.5.dp.toPx()))
                             }
                         }
                     }
@@ -723,24 +815,27 @@ private fun StatCell(title: String, value: String, color: Color = MaterialTheme.
     }
 }
 
+private data class RowFormatters(val time: DateTimeFormatter, val tps: DecimalFormat)
+
 @Composable
 private fun SolveHistoryItem(
     index: Int,
+    indexWidth: Dp,
     solve: Solve,
+    formatters: RowFormatters,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val appLanguage = LocalAppLanguage.current
-    val appLocale = remember(appLanguage) { Locale.forLanguageTag(appLanguage) }
-    Card(
+    val timeText = remember(solve) { solve.formattedTime() }
+    val dateText = remember(solve.timestamp, formatters) { formatters.time.format(Instant.ofEpochMilli(solve.timestamp)) }
+    val tpsText = remember(solve, formatters) { solve.turnsPerSecond?.let { "${formatters.tps.format(it)} TPS" } }
+    val shape = remember { RoundedCornerShape(16.dp) }
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
+            .clickable(role = Role.Button, onClick = onClick)
     ) {
         Row(
             modifier = Modifier
@@ -749,19 +844,23 @@ private fun SolveHistoryItem(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                PlainText(
                     text = "#$index",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.width(42.dp)
+                    modifier = Modifier.width(indexWidth),
+                    maxLines = 1,
+                    softWrap = false
                 )
-                Text(
-                    text = solve.formattedTime(),
+                PlainText(
+                    text = timeText,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
                     ),
+                    maxLines = 1,
+                    softWrap = false,
                     color = when (solve.penalty) {
                         Penalty.DNF -> MaterialTheme.colorScheme.error
                         Penalty.PLUS_TWO -> MaterialTheme.colorScheme.tertiary
@@ -771,14 +870,14 @@ private fun SolveHistoryItem(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                solve.turnsPerSecond?.let { tps ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                tpsText?.let { text ->
+                    Box(
                         modifier = Modifier.padding(end = 8.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
                     ) {
-                        Text(
-                            text = "${String.format("%.1f", tps)} TPS",
+                        PlainText(
+                            text = text,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
@@ -787,9 +886,8 @@ private fun SolveHistoryItem(
                     }
                 }
 
-                val dateStr = SimpleDateFormat("HH:mm", appLocale).format(Date(solve.timestamp))
-                Text(
-                    text = dateStr,
+                PlainText(
+                    text = dateText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

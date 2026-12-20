@@ -12,12 +12,14 @@ import java.io.File
 import java.util.UUID
 
 data class UserSettings(
+    val timerWidgets: List<TimerWidget> = TimerWidget.defaults,
     val inspectionEnabled: Boolean = false,
     val inspectionSeconds: Int = 15,
     val holdToStartMillis: Long = 300L,
     val hapticFeedback: Boolean = true,
     val smartCubeAutoStart: Boolean = true,
     val smartCubeAutoStop: Boolean = true,
+    val navigationSwipeEnabled: Boolean = false,
     val cubeScale: Float = 1f,
     val scrambleFontScale: Float = 1f,
     val timerFontScale: Float = 1f,
@@ -47,12 +49,14 @@ class SettingsRepository(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "cubyy_settings"
+        private const val KEY_TIMER_WIDGETS = "timer_widgets"
         private const val KEY_INSPECTION_ENABLED = "inspection_enabled"
         private const val KEY_INSPECTION_SECONDS = "inspection_seconds"
         private const val KEY_HOLD_MILLIS = "hold_millis"
         private const val KEY_HAPTIC = "haptic"
         private const val KEY_SMART_START = "smart_start"
         private const val KEY_SMART_STOP = "smart_stop"
+        private const val KEY_NAVIGATION_SWIPE = "navigation_swipe"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_COLOR_THEME = "color_theme"
         private const val KEY_HIDE_TIMER = "hide_timer_during_solve"
@@ -91,12 +95,14 @@ class SettingsRepository(context: Context) {
 
     private fun loadSettings(): UserSettings {
         return UserSettings(
+            timerWidgets = TimerWidget.normalize(prefs.getString(KEY_TIMER_WIDGETS, "")?.split(",").orEmpty()),
             inspectionEnabled = prefs.getBoolean(KEY_INSPECTION_ENABLED, false),
             inspectionSeconds = prefs.getInt(KEY_INSPECTION_SECONDS, 15).coerceIn(1, 60),
             holdToStartMillis = prefs.getLong(KEY_HOLD_MILLIS, 300L).coerceIn(150L, 750L),
             hapticFeedback = prefs.getBoolean(KEY_HAPTIC, true),
             smartCubeAutoStart = prefs.getBoolean(KEY_SMART_START, true),
             smartCubeAutoStop = prefs.getBoolean(KEY_SMART_STOP, true),
+            navigationSwipeEnabled = prefs.getBoolean(KEY_NAVIGATION_SWIPE, false),
             cubeScale = prefs.getFloat(KEY_CUBE_SCALE, 1f).coerceIn(0.7f, 1.3f),
             cubeAppearance = prefs.getString(KEY_CUBE_APPEARANCE, "CLASSIC")
                 ?.takeIf { it == "CLASSIC" || it == "STICKERLESS" } ?: "CLASSIC",
@@ -127,6 +133,31 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    fun updateTimerWidget(slot: Int, widget: TimerWidget) {
+        val current = _settings.value.timerWidgets
+        if (slot !in current.indices || widget in current) return
+        val updated = current.toMutableList().apply { this[slot] = widget }.toList()
+        _settings.value = _settings.value.copy(timerWidgets = updated)
+        prefs.edit().putString(KEY_TIMER_WIDGETS, updated.joinToString(",") { it.name }).apply()
+    }
+
+    fun moveTimerWidget(slot: Int, destination: Int) {
+        val current = _settings.value.timerWidgets
+        if (slot !in current.indices || destination !in current.indices) return
+        val updated = current.toMutableList().apply {
+            val widget = this[slot]
+            this[slot] = this[destination]
+            this[destination] = widget
+        }.toList()
+        _settings.value = _settings.value.copy(timerWidgets = updated)
+        prefs.edit().putString(KEY_TIMER_WIDGETS, updated.joinToString(",") { it.name }).apply()
+    }
+
+    fun resetTimerWidgets() {
+        _settings.value = _settings.value.copy(timerWidgets = TimerWidget.defaults)
+        prefs.edit().putString(KEY_TIMER_WIDGETS, TimerWidget.defaults.joinToString(",") { it.name }).apply()
+    }
+
     fun updateLanguage(language: String) {
         val value = language.takeIf { it in SUPPORTED_LANGUAGES } ?: "en"
         _settings.value = _settings.value.copy(language = value)
@@ -141,12 +172,14 @@ class SettingsRepository(context: Context) {
     internal fun exportFullBackupData(): JSONObject {
         val value = _settings.value
         return JSONObject()
+            .put("timerWidgets", org.json.JSONArray(value.timerWidgets.map { it.name }))
             .put("inspectionEnabled", value.inspectionEnabled)
             .put("inspectionSeconds", value.inspectionSeconds)
             .put("holdToStartMillis", value.holdToStartMillis)
             .put("hapticFeedback", value.hapticFeedback)
             .put("smartCubeAutoStart", value.smartCubeAutoStart)
             .put("smartCubeAutoStop", value.smartCubeAutoStop)
+            .put("navigationSwipeEnabled", value.navigationSwipeEnabled)
             .put("cubeScale", value.cubeScale)
             .put("scrambleFontScale", value.scrambleFontScale)
             .put("timerFontScale", value.timerFontScale)
@@ -185,13 +218,19 @@ class SettingsRepository(context: Context) {
             .takeIf { it in TIMER_FONT_OPTIONS } ?: defaults.timerFont
         val cubeAppearance = data.optString("cubeAppearance", defaults.cubeAppearance)
             .takeIf { it in setOf("CLASSIC", "STICKERLESS") } ?: defaults.cubeAppearance
+        val widgetArray = data.optJSONArray("timerWidgets")
+        val widgets = if (widgetArray == null) defaults.timerWidgets else TimerWidget.normalize(
+            (0 until widgetArray.length()).map { widgetArray.optString(it) }
+        )
         val settings = UserSettings(
+            timerWidgets = widgets,
             inspectionEnabled = data.optBoolean("inspectionEnabled", defaults.inspectionEnabled),
             inspectionSeconds = data.optInt("inspectionSeconds", defaults.inspectionSeconds).coerceIn(1, 60),
             holdToStartMillis = data.optLong("holdToStartMillis", defaults.holdToStartMillis).coerceIn(150L, 750L),
             hapticFeedback = data.optBoolean("hapticFeedback", defaults.hapticFeedback),
             smartCubeAutoStart = data.optBoolean("smartCubeAutoStart", defaults.smartCubeAutoStart),
             smartCubeAutoStop = data.optBoolean("smartCubeAutoStop", defaults.smartCubeAutoStop),
+            navigationSwipeEnabled = data.optBoolean("navigationSwipeEnabled", defaults.navigationSwipeEnabled),
             cubeScale = data.optDouble("cubeScale", defaults.cubeScale.toDouble()).toFloat().coerceIn(0.7f, 1.3f),
             scrambleFontScale = data.optDouble("scrambleFontScale", defaults.scrambleFontScale.toDouble()).toFloat().coerceIn(0.75f, 1.5f),
             timerFontScale = data.optDouble("timerFontScale", defaults.timerFontScale.toDouble()).toFloat().coerceIn(0.75f, 1.5f),
@@ -231,12 +270,14 @@ class SettingsRepository(context: Context) {
                 ?: snapshot.settings.landscapeWallpaperUri
         )
         val editor = prefs.edit().clear()
+            .putString(KEY_TIMER_WIDGETS, restored.timerWidgets.joinToString(",") { it.name })
             .putBoolean(KEY_INSPECTION_ENABLED, restored.inspectionEnabled)
             .putInt(KEY_INSPECTION_SECONDS, restored.inspectionSeconds)
             .putLong(KEY_HOLD_MILLIS, restored.holdToStartMillis)
             .putBoolean(KEY_HAPTIC, restored.hapticFeedback)
             .putBoolean(KEY_SMART_START, restored.smartCubeAutoStart)
             .putBoolean(KEY_SMART_STOP, restored.smartCubeAutoStop)
+            .putBoolean(KEY_NAVIGATION_SWIPE, restored.navigationSwipeEnabled)
             .putFloat(KEY_CUBE_SCALE, restored.cubeScale)
             .putFloat(KEY_SCRAMBLE_FONT_SCALE, restored.scrambleFontScale)
             .putFloat(KEY_TIMER_FONT_SCALE, restored.timerFontScale)
@@ -311,6 +352,11 @@ class SettingsRepository(context: Context) {
     fun updateSmartAutoStop(enabled: Boolean) {
         _settings.value = _settings.value.copy(smartCubeAutoStop = enabled)
         prefs.edit().putBoolean(KEY_SMART_STOP, enabled).apply()
+    }
+
+    fun updateNavigationSwipe(enabled: Boolean) {
+        _settings.value = _settings.value.copy(navigationSwipeEnabled = enabled)
+        prefs.edit().putBoolean(KEY_NAVIGATION_SWIPE, enabled).apply()
     }
 
     fun updateTheme(theme: String) {

@@ -72,6 +72,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Rotate90DegreesCw
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.res.painterResource
@@ -259,8 +260,8 @@ fun SettingsScreen(
         targetState = selectedCategory,
         transitionSpec = {
             val enteringCategory = targetState != null
-            (fadeIn(tween(170)) + slideInHorizontally(tween(210)) { if (enteringCategory) it / 14 else -it / 14 }) togetherWith
-                (fadeOut(tween(120)) + slideOutHorizontally(tween(160)) { if (enteringCategory) -it / 14 else it / 14 })
+            (fadeIn(tween(135)) + slideInHorizontally(tween(165)) { if (enteringCategory) it / 14 else -it / 14 }) togetherWith
+                (fadeOut(tween(95)) + slideOutHorizontally(tween(120)) { if (enteringCategory) -it / 14 else it / 14 })
         },
         modifier = Modifier
             .widthIn(max = 1000.dp)
@@ -399,6 +400,38 @@ fun SettingsScreen(
                         subtitle = "Hide the time display during a solve",
                         checked = settings.hideTimerDuringSolve,
                         onCheckedChange = settingsRepository::updateHideTimerDuringSolve
+                    )
+                }
+            }
+        }
+
+        if (displayedCategory == SettingsCategory.WIDGETS)
+        item {
+            TimerWidgetSettings(
+                widgets = settings.timerWidgets,
+                onChange = settingsRepository::updateTimerWidget,
+                onMove = settingsRepository::moveTimerWidget,
+                onReset = settingsRepository::resetTimerWidgets
+            )
+        }
+
+        if (displayedCategory == SettingsCategory.BEHAVIOR)
+        item {
+            SettingSectionHeader("Navigation")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    SettingToggleRow(
+                        title = "Swipe to change tabs",
+                        subtitle = "Swipe along the navigation bar to switch tabs",
+                        checked = settings.navigationSwipeEnabled,
+                        onCheckedChange = settingsRepository::updateNavigationSwipe
                     )
                 }
             }
@@ -722,7 +755,7 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Cubyy - Speedcubing Timer v1.1",
+                        text = "Cubyy - Speedcubing Timer v1.2",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -1403,7 +1436,8 @@ private fun LanguageSettingCard(languageCode: String, onLanguageSelected: (Strin
 
 private enum class SettingsCategory(val title: String, val description: String) {
     GENERAL("General", "Timer, inspection, and touch controls"),
-    BEHAVIOR("Behavior", "Automatic smart cube timer actions"),
+    WIDGETS("Timer widgets", "Customize the four statistics on the timer"),
+    BEHAVIOR("Behavior", "Smart cube automation and navigation gestures"),
     APPEARANCE("Appearance", "Cube style, colors, text, and wallpaper"),
     DATA("Data", "Import and export solve sessions"),
     ABOUT("Project Information", "About Cubyy and supported hardware")
@@ -1470,6 +1504,7 @@ private fun Color.toHexString(): String =
 private fun SettingsCategoryCard(category: SettingsCategory, onClick: () -> Unit) {
     val icon = when (category) {
         SettingsCategory.GENERAL -> Icons.Filled.Timer
+        SettingsCategory.WIDGETS -> Icons.Filled.Dashboard
         SettingsCategory.BEHAVIOR -> Icons.Filled.Tune
         SettingsCategory.APPEARANCE -> Icons.Filled.Palette
         SettingsCategory.DATA -> Icons.Filled.FolderOpen

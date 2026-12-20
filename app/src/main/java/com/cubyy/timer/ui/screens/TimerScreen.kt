@@ -75,6 +75,8 @@ import com.cubyy.timer.ui.localization.LocalAppLanguage
 import com.cubyy.timer.ui.localization.localize
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -107,6 +109,10 @@ import com.cubyy.timer.data.Penalty
 import com.cubyy.timer.data.Solve
 import com.cubyy.timer.data.SolveRepository
 import com.cubyy.timer.data.StatisticsCalculator
+import com.cubyy.timer.data.TimerWidget
+import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
 import com.cubyy.timer.smartcube.SmartCubeManager
 import com.cubyy.timer.smartcube.model.SmartCubeDevice
 import com.cubyy.timer.timer.TimerEngine
@@ -128,7 +134,8 @@ fun TimerScreen(
     smartCubeManager: SmartCubeManager
 ) {
     val status by timerEngine.status.collectAsState()
-    val elapsedMillis by timerEngine.elapsedMillis.collectAsState()
+    val elapsedState = timerEngine.elapsedMillis.collectAsState()
+    val inspectionWarning by remember(elapsedState) { derivedStateOf { elapsedState.value < 3000L } }
     val scramble by timerEngine.currentScramble.collectAsState()
     val isGeneratingScramble by timerEngine.isGeneratingScramble.collectAsState()
     val scrambleGenerationError by timerEngine.scrambleGenerationError.collectAsState()
@@ -159,6 +166,32 @@ fun TimerScreen(
     }
     val sessionStats = remember(sessionSolves) {
         StatisticsCalculator.calculateSessionStats(sessionSolves)
+    }
+
+    val today = LocalDate.now()
+    val widgetItems = remember(sessionSolves, sessionStats, userSettings.timerWidgets, today) {
+        userSettings.timerWidgets.map { widget ->
+            val value = when (widget) {
+                TimerWidget.AO5 -> sessionStats.currentAo5
+                TimerWidget.AO12 -> sessionStats.currentAo12
+                TimerWidget.BEST -> sessionStats.bestSingle
+                TimerWidget.SOLVES -> null
+                TimerWidget.AO50 -> StatisticsCalculator.calculateAverage(sessionSolves, 50)
+                TimerWidget.AO100 -> StatisticsCalculator.calculateAverage(sessionSolves, 100)
+                TimerWidget.AO1000 -> StatisticsCalculator.calculateAverage(sessionSolves, 1000)
+                TimerWidget.MEAN -> sessionStats.sessionMean
+                TimerWidget.WORST -> sessionStats.worstSingle
+                TimerWidget.LAST -> sessionSolves.lastOrNull()?.effectiveTimeMillis
+                TimerWidget.BEST_TODAY -> {
+                    val zone = ZoneId.systemDefault()
+                    sessionSolves.asSequence()
+                        .filter { it.penalty != Penalty.DNF && Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() == today }
+                        .minOfOrNull { it.effectiveTimeMillis }
+                }
+            }
+            widget.label to if (widget == TimerWidget.SOLVES) sessionStats.solveCount.toString()
+                else value?.let(Solve::formatMillis) ?: "-"
+        }
     }
 
     var showCubeDialog by remember { mutableStateOf(false) }
@@ -219,7 +252,7 @@ fun TimerScreen(
             TimerStatus.HOLDING -> TimerRed
             TimerStatus.BLOCKED -> TimerOrange
             TimerStatus.READY -> TimerGreen
-            TimerStatus.INSPECTION -> if (elapsedMillis < 3000L) TimerRed else TimerOrange
+            TimerStatus.INSPECTION -> if (inspectionWarning) TimerRed else TimerOrange
             TimerStatus.RUNNING -> MaterialTheme.colorScheme.primary
             TimerStatus.STOPPED, TimerStatus.IDLE -> MaterialTheme.colorScheme.onBackground
         },
@@ -415,7 +448,7 @@ fun TimerScreen(
                         TimerReadout(
                             modifier = Modifier.fillMaxWidth(),
                             status = status,
-                            elapsedMillis = elapsedMillis,
+                            elapsedState = elapsedState,
                             timerTextColor = timerTextColor,
                             penalty = lastSolve?.penalty ?: Penalty.NONE,
                             hideTimeWhileSolving = userSettings.hideTimerDuringSolve,
@@ -466,7 +499,7 @@ fun TimerScreen(
                     TimerReadout(
                         modifier = Modifier.fillMaxWidth(),
                         status = status,
-                        elapsedMillis = elapsedMillis,
+                        elapsedState = elapsedState,
                         timerTextColor = timerTextColor,
                         penalty = lastSolve?.penalty ?: Penalty.NONE,
                         hideTimeWhileSolving = userSettings.hideTimerDuringSolve,
@@ -513,7 +546,7 @@ fun TimerScreen(
 
             // Bottom Section: Session Averages & Quick Stats Bar
             BottomStatsSection(
-                sessionStats = sessionStats,
+                statItems = widgetItems,
                 isTablet = isTablet,
                 useHorizontalStats = isTablet || isPhoneLandscape || connectedDevice?.isTimer == false,
                 eventId = currentSession.eventId,
@@ -681,7 +714,7 @@ fun TimerScreen(
 private fun TimerReadout(
     modifier: Modifier,
     status: TimerStatus,
-    elapsedMillis: Long,
+    elapsedState: State<Long>,
     timerTextColor: Color,
     penalty: Penalty,
     hideTimeWhileSolving: Boolean,
@@ -692,6 +725,7 @@ private fun TimerReadout(
     onPenaltyChange: (Penalty) -> Unit,
     onDeleteSolve: () -> Unit
 ) {
+    val elapsedMillis by elapsedState
     val displayText = when (status) {
         TimerStatus.INSPECTION -> {
             val seconds = (elapsedMillis / 1000).toInt()
@@ -947,7 +981,7 @@ private fun TopBarSection(
 
 @Composable
 private fun BottomStatsSection(
-    sessionStats: SessionStats,
+    statItems: List<Pair<String, String>>,
     isTablet: Boolean,
     useHorizontalStats: Boolean,
     eventId: String,
@@ -957,12 +991,6 @@ private fun BottomStatsSection(
     quickStatsScale: Float = 1f,
     compactLayout: Boolean = false
 ) {
-    val statItems = listOf(
-        "Ao5" to (sessionStats.currentAo5?.let { Solve.formatMillis(it) } ?: "-"),
-        "Ao12" to (sessionStats.currentAo12?.let { Solve.formatMillis(it) } ?: "-"),
-        "Best" to (sessionStats.bestSingle?.let { Solve.formatMillis(it) } ?: "-"),
-        "Solves" to "${sessionStats.solveCount}"
-    )
     if (useHorizontalStats) {
         Row(
             modifier = Modifier
@@ -979,7 +1007,7 @@ private fun BottomStatsSection(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                statItems.forEach { (label, value) -> StatItem(label, value) }
+                statItems.forEach { (label, value) -> StatItem(label, value, Modifier.weight(1f)) }
             }
             if (showScrambleImage) {
                 WcaScrambleImages(
@@ -1209,16 +1237,20 @@ private fun SmartCubeConnectionDialog(
 }
 
 @Composable
-private fun StatItem(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun StatItem(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold

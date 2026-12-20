@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import android.util.LruCache
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,7 +72,7 @@ fun WallpaperImage(
 ) {
     val context = LocalContext.current
     val bitmap by produceState<Bitmap?>(initialValue = null, uri) {
-        value = withContext(Dispatchers.IO) { loadSampledBitmap(context, Uri.parse(uri)) }
+        value = withContext(Dispatchers.IO) { cachedWallpaper(context.applicationContext, uri) }
     }
 
     bitmap?.let { image ->
@@ -80,7 +82,7 @@ fun WallpaperImage(
             }
         }
         Image(
-            bitmap = image.asImageBitmap(),
+            bitmap = remember(image) { image.asImageBitmap() },
             contentDescription = null,
             contentScale = contentScale,
             modifier = modifier.graphicsLayer {
@@ -104,6 +106,20 @@ fun WallpaperImage(
         )
     }
 }
+
+// Keep decoded wallpapers shared across screen changes. Bound the cache on low-memory devices.
+private val wallpaperCache = object : LruCache<String, Bitmap>(
+    (Runtime.getRuntime().maxMemory() / 8 / 1024).toInt().coerceIn(1024, 32768)
+) {
+    override fun sizeOf(key: String, value: Bitmap): Int = (value.allocationByteCount / 1024).coerceAtLeast(1)
+}
+
+private fun cachedWallpaper(context: android.content.Context, uri: String): Bitmap? =
+    synchronized(wallpaperCache) {
+        wallpaperCache.get(uri) ?: loadSampledBitmap(context, Uri.parse(uri))?.also {
+            wallpaperCache.put(uri, it)
+        }
+    }
 
 private fun loadSampledBitmap(context: android.content.Context, uri: Uri): Bitmap? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

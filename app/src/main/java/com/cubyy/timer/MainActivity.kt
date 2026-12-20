@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Settings
@@ -54,7 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import com.cubyy.timer.ui.localization.Text
 import com.cubyy.timer.ui.localization.LocalAppLanguage
-import com.cubyy.timer.ui.localization.FirstRunSetupDialog
+import com.cubyy.timer.ui.localization.FirstRunSetup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +71,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
@@ -89,7 +87,6 @@ import com.cubyy.timer.ui.screens.SettingsScreen
 import com.cubyy.timer.ui.screens.TimerScreen
 import com.cubyy.timer.ui.components.ConfettiOverlay
 import com.cubyy.timer.ui.components.AppWallpaperLayer
-import com.cubyy.timer.ui.components.WallpaperImage
 import com.cubyy.timer.ui.theme.CubyyTheme
 import java.util.Locale
 
@@ -242,15 +239,15 @@ fun MainAppContainer(
                 transitionSpec = {
                     val direction = if (targetState > initialState) 1 else -1
                     if (useSideNavigation) {
-                        (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
-                            slideInVertically(tween(210, easing = FastOutSlowInEasing)) { direction * it / 12 }) togetherWith
-                            (fadeOut(tween(125, easing = FastOutLinearInEasing)) +
-                                slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { -direction * it / 12 })
+                        (fadeIn(tween(145, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(165, easing = FastOutSlowInEasing)) { direction * it / 12 }) togetherWith
+                            (fadeOut(tween(100, easing = FastOutLinearInEasing)) +
+                                slideOutVertically(tween(120, easing = FastOutSlowInEasing)) { -direction * it / 12 })
                     } else {
-                        (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(tween(210, easing = FastOutSlowInEasing)) { direction * it / 12 }) togetherWith
-                            (fadeOut(tween(125, easing = FastOutLinearInEasing)) +
-                                slideOutHorizontally(tween(150, easing = FastOutSlowInEasing)) { -direction * it / 12 })
+                        (fadeIn(tween(145, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(tween(165, easing = FastOutSlowInEasing)) { direction * it / 12 }) togetherWith
+                            (fadeOut(tween(100, easing = FastOutLinearInEasing)) +
+                                slideOutHorizontally(tween(120, easing = FastOutSlowInEasing)) { -direction * it / 12 })
                     }
                 },
                 contentKey = { it },
@@ -284,16 +281,11 @@ fun MainAppContainer(
             ConfettiOverlay(personalBestEvent) { showConfetti = false }
         }
         if (!userSettings.setupCompleted) {
-            FirstRunSetupDialog(
+            FirstRunSetup(
                 settings = userSettings,
-                onSkip = settingsRepository::completeFirstRunSetup,
-                onComplete = { language, themeMode, colorTheme, appFont ->
-                    settingsRepository.updateLanguage(language)
-                    settingsRepository.updateTheme(themeMode)
-                    settingsRepository.updateColorTheme(colorTheme)
-                    settingsRepository.updateAppFont(appFont)
-                    settingsRepository.completeFirstRunSetup()
-                }
+                settingsRepository = settingsRepository,
+                solveRepository = solveRepository,
+                smartCubeManager = smartCubeManager
             )
         }
     }
@@ -315,10 +307,6 @@ private fun FloatingTabBar(
     } else {
         settings.portraitWallpaperUri ?: settings.landscapeWallpaperUri
     }
-    val wallpaperScale = if (landscape) settings.landscapeWallpaperScale else settings.portraitWallpaperScale
-    val wallpaperOffsetX = if (landscape) settings.landscapeWallpaperOffsetX else settings.portraitWallpaperOffsetX
-    val wallpaperOffsetY = if (landscape) settings.landscapeWallpaperOffsetY else settings.portraitWallpaperOffsetY
-    val wallpaperRotation = if (landscape) settings.landscapeWallpaperRotation else settings.portraitWallpaperRotation
     Box(
         modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
         contentAlignment = androidx.compose.ui.Alignment.Center
@@ -341,7 +329,7 @@ private fun FloatingTabBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(58.dp)
-                    .pointerInput(selectedTab, tabs.size) {
+                    .then(if (settings.navigationSwipeEnabled) Modifier.pointerInput(selectedTab, tabs.size) {
                     var horizontalDrag = 0f
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -356,21 +344,12 @@ private fun FloatingTabBar(
                             horizontalDrag += dragAmount
                         }
                     )
-                    }
+                    } else Modifier)
                 ) {
             if (wallpaperUri != null) {
-                WallpaperImage(
-                    uri = wallpaperUri,
-                    scale = wallpaperScale,
-                    offsetX = wallpaperOffsetX,
-                    offsetY = wallpaperOffsetY,
-                    modifier = Modifier.fillMaxSize().blur(16.dp),
-                    rotationDegrees = wallpaperRotation.toFloat(),
-                    contentScale = ContentScale.Crop
-                )
                 Box(
                     Modifier.fillMaxSize().background(
-                        MaterialTheme.colorScheme.surface.copy(alpha = if (darkTheme) 0.56f else 0.48f)
+                        MaterialTheme.colorScheme.surface.copy(alpha = if (darkTheme) 0.88f else 0.86f)
                     )
                 )
             }
@@ -438,10 +417,6 @@ private fun FloatingSideTabBar(
     } else {
         settings.portraitWallpaperUri ?: settings.landscapeWallpaperUri
     }
-    val wallpaperScale = if (landscape) settings.landscapeWallpaperScale else settings.portraitWallpaperScale
-    val wallpaperOffsetX = if (landscape) settings.landscapeWallpaperOffsetX else settings.portraitWallpaperOffsetX
-    val wallpaperOffsetY = if (landscape) settings.landscapeWallpaperOffsetY else settings.portraitWallpaperOffsetY
-    val wallpaperRotation = if (landscape) settings.landscapeWallpaperRotation else settings.portraitWallpaperRotation
 
     Box(
         modifier = Modifier.width(82.dp).fillMaxHeight().padding(vertical = 14.dp),
@@ -457,7 +432,7 @@ private fun FloatingSideTabBar(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
         ) {
             BoxWithConstraints(
-                modifier = Modifier.fillMaxSize().pointerInput(selectedTab, tabs.size) {
+                modifier = Modifier.fillMaxSize().then(if (settings.navigationSwipeEnabled) Modifier.pointerInput(selectedTab, tabs.size) {
                     var verticalDrag = 0f
                     detectVerticalDragGestures(
                         onDragEnd = {
@@ -472,22 +447,13 @@ private fun FloatingSideTabBar(
                             verticalDrag += dragAmount
                         }
                     )
-                },
+                } else Modifier),
                 contentAlignment = androidx.compose.ui.Alignment.TopCenter
             ) {
                 if (wallpaperUri != null) {
-                    WallpaperImage(
-                        uri = wallpaperUri,
-                        scale = wallpaperScale,
-                        offsetX = wallpaperOffsetX,
-                        offsetY = wallpaperOffsetY,
-                        modifier = Modifier.fillMaxSize().blur(16.dp),
-                        rotationDegrees = wallpaperRotation.toFloat(),
-                        contentScale = ContentScale.Crop
-                    )
                     Box(
                         Modifier.fillMaxSize().background(
-                            MaterialTheme.colorScheme.surface.copy(alpha = if (darkTheme) 0.56f else 0.48f)
+                            MaterialTheme.colorScheme.surface.copy(alpha = if (darkTheme) 0.88f else 0.86f)
                         )
                     )
                 }

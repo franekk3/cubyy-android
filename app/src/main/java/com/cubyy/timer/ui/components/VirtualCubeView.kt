@@ -145,6 +145,9 @@ private fun CubeIsometric3D(
         }
     }
 
+    val currentStickers = remember(virtualCube) { stickerColorsFor(virtualCube) }
+    val previousStickers = remember(animation?.before) { animation?.before?.let(::stickerColorsFor) }
+
     Canvas(
         modifier = modifier.pointerInput(Unit) {
             detectDragGestures { change, dragAmount ->
@@ -163,14 +166,24 @@ private fun CubeIsometric3D(
         val cosPitch = kotlin.math.cos(pitch.toDouble()).toFloat()
         val sinPitch = kotlin.math.sin(pitch.toDouble()).toFloat()
 
+        val orientationUnit = smoothedOrientation.value.normalized()
         fun rotate(point: CubePoint3D): CubePoint3D {
-            val gyroRotated = smoothedOrientation.value.rotate(floatArrayOf(point.x, point.y, point.z))
-            val yawX = gyroRotated[0] * cosYaw + gyroRotated[2] * sinYaw
-            val yawZ = -gyroRotated[0] * sinYaw + gyroRotated[2] * cosYaw
+            val qx = orientationUnit.x
+            val qy = orientationUnit.y
+            val qz = orientationUnit.z
+            val qw = orientationUnit.w
+            val cx = qy * point.z - qz * point.y
+            val cy = qz * point.x - qx * point.z
+            val cz = qx * point.y - qy * point.x
+            val gx = point.x + 2f * (qw * cx + qy * cz - qz * cy)
+            val gy = point.y + 2f * (qw * cy + qz * cx - qx * cz)
+            val gz = point.z + 2f * (qw * cz + qx * cy - qy * cx)
+            val yawX = gx * cosYaw + gz * sinYaw
+            val yawZ = -gx * sinYaw + gz * cosYaw
             return CubePoint3D(
                 yawX,
-                gyroRotated[1] * cosPitch - yawZ * sinPitch,
-                gyroRotated[1] * sinPitch + yawZ * cosPitch
+                gy * cosPitch - yawZ * sinPitch,
+                gy * sinPitch + yawZ * cosPitch
             )
         }
 
@@ -184,19 +197,10 @@ private fun CubeIsometric3D(
         }
 
         val isTurning = animation != null && turnProgress.value < 1f
-        val stickerCube = if (isTurning) animation!!.before else virtualCube
         val turnMove = if (isTurning) animation!!.move else null
-        val stickerColors = mutableMapOf<StickerKey, CubeColor>()
-        for (geometry in CUBE_FACES) {
-            val stickers = stickerCube.getFace(geometry.face)
-            for (row in 0..2) {
-                for (col in 0..2) {
-                    val center = facePoint(geometry, (col - 1) * (2f / 3f), (1 - row) * (2f / 3f), 2f / 3f)
-                    stickerColors[StickerKey(center.toCubeletPosition(), geometry.normal.x.toInt(), geometry.normal.y.toInt(), geometry.normal.z.toInt())] =
-                        stickers[row * 3 + col]
-                }
-            }
-        }
+        val stickers = if (isTurning) previousStickers ?: currentStickers else currentStickers
+        val stickerColors = stickers.first
+        val cubeletColors = stickers.second
 
         val renderedFaces = mutableListOf<RenderFace>()
         val stickerless = appearance == "STICKERLESS"
@@ -213,7 +217,7 @@ private fun CubeIsometric3D(
                 val cameraNormal = rotate(normal)
                 if (cameraNormal.z <= 0.01f) continue
                 val stickerColor = stickerColors[StickerKey(cubelet, localNormal.x.toInt(), localNormal.y.toInt(), localNormal.z.toInt())]
-                val cubieColor = stickerColor ?: stickerColors.entries.firstOrNull { it.key.cubelet == cubelet }?.value
+                val cubieColor = stickerColor ?: cubeletColors[cubelet]
 
                 fun cubeletPoint(horizontal: Float, vertical: Float, depth: Float): CubePoint3D {
                     val point = CubePoint3D(
@@ -304,6 +308,22 @@ private fun CubeIsometric3D(
             )
         }
     }
+}
+
+private fun stickerColorsFor(cube: VirtualCube): Pair<Map<StickerKey, CubeColor>, Map<CubeletPosition, CubeColor>> {
+    val stickers = mutableMapOf<StickerKey, CubeColor>()
+    val cubelets = mutableMapOf<CubeletPosition, CubeColor>()
+    for (geometry in CUBE_FACES) {
+        val face = cube.getFace(geometry.face)
+        for (row in 0..2) for (col in 0..2) {
+            val center = facePoint(geometry, (col - 1) * (2f / 3f), (1 - row) * (2f / 3f), 2f / 3f)
+            val position = center.toCubeletPosition()
+            val color = face[row * 3 + col]
+            stickers[StickerKey(position, geometry.normal.x.toInt(), geometry.normal.y.toInt(), geometry.normal.z.toInt())] = color
+            cubelets.putIfAbsent(position, color)
+        }
+    }
+    return stickers to cubelets
 }
 
 private fun facePoint(geometry: CubeFaceGeometry, horizontal: Float, vertical: Float, depth: Float = 1.008f) = CubePoint3D(

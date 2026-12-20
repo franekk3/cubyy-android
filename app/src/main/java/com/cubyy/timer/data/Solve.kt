@@ -60,10 +60,17 @@ data class Solve(
             val minutes = totalSeconds / 60
             val seconds = totalSeconds % 60
 
-            return if (minutes > 0) {
-                String.format("%d:%02d.%02d", minutes, seconds, fractionHundredths)
-            } else {
-                String.format("%d.%02d", seconds, fractionHundredths)
+            if (millis < 0) return String.format("%d.%02d", seconds, fractionHundredths)
+            return buildString(12) {
+                if (minutes > 0) {
+                    append(minutes)
+                    append(':')
+                    if (seconds < 10) append('0')
+                }
+                append(seconds)
+                append('.')
+                if (fractionHundredths < 10) append('0')
+                append(fractionHundredths)
             }
         }
     }
@@ -99,6 +106,12 @@ object StatisticsCalculator {
         return calculateRollingAverage(solves, 12, 1)
     }
 
+    fun calculateAverage(solves: List<Solve>, count: Int): Long? {
+        require(count >= 3)
+        val trimCount = if (count < 50) 1 else (count + 19) / 20
+        return calculateRollingAverage(solves, count, trimCount)
+    }
+
     private fun calculateRollingAverage(solves: List<Solve>, count: Int, trimCount: Int): Long? {
         if (solves.size < count) return null
         return calculateTrimmedAverage(solves.takeLast(count), trimCount)
@@ -116,49 +129,63 @@ object StatisticsCalculator {
         return trimmed.average().toLong()
     }
 
+    // Ao5 and Ao12 discard one best and one worst result from each window.
+    private fun bestTrimmedWindow(solves: List<Solve>, size: Int): Long? {
+        var best: Long? = null
+        for (start in 0..(solves.size - size)) {
+            var minimum = Long.MAX_VALUE
+            var maximum = Long.MIN_VALUE
+            var sum = 0.0
+            var dnfs = 0
+            for (index in start until start + size) {
+                val time = solves[index].effectiveTimeMillis
+                if (time == Long.MAX_VALUE) {
+                    dnfs++
+                    continue
+                }
+                if (time < minimum) minimum = time
+                if (time > maximum) maximum = time
+                sum += time
+            }
+            if (dnfs > 1) continue
+            val average = if (dnfs == 1) {
+                ((sum - minimum) / (size - 2)).toLong()
+            } else {
+                ((sum - minimum - maximum) / (size - 2)).toLong()
+            }
+            if (best == null || average < best) best = average
+        }
+        return best
+    }
+
     fun calculateSessionStats(solves: List<Solve>): SessionStats {
         if (solves.isEmpty()) return SessionStats()
 
-        val validSolves = solves.filter { it.penalty != Penalty.DNF }
-        val bestSingle = validSolves.minOfOrNull { it.effectiveTimeMillis }
-        val worstSingle = validSolves.maxOfOrNull { it.effectiveTimeMillis }
-        val sessionMean = if (validSolves.isNotEmpty()) {
-            validSolves.map { it.effectiveTimeMillis }.average().toLong()
-        } else null
-
+        var bestSingle: Long? = null
+        var worstSingle: Long? = null
+        var timeSum = 0.0
+        var validCount = 0
+        var tpsSum = 0.0
+        var tpsCount = 0
+        for (solve in solves) {
+            if (solve.penalty != Penalty.DNF) {
+                val time = solve.effectiveTimeMillis
+                if (bestSingle == null || time < bestSingle) bestSingle = time
+                if (worstSingle == null || time > worstSingle) worstSingle = time
+                timeSum += time
+                validCount++
+            }
+            solve.turnsPerSecond?.let {
+                tpsSum += it
+                tpsCount++
+            }
+        }
+        val sessionMean = if (validCount > 0) (timeSum / validCount).toLong() else null
+        val avgTps = if (tpsCount > 0) tpsSum / tpsCount else null
         val currentAo5 = calculateAo5(solves)
         val currentAo12 = calculateAo12(solves)
-
-        // Calculate all rolling Ao5s to find best Ao5
-        var bestAo5: Long? = null
-        if (solves.size >= 5) {
-            for (i in 5..solves.size) {
-                val sub = solves.subList(0, i)
-                val ao5 = calculateAo5(sub)
-                if (ao5 != null && ao5 != Long.MAX_VALUE) {
-                    if (bestAo5 == null || ao5 < bestAo5) {
-                        bestAo5 = ao5
-                    }
-                }
-            }
-        }
-
-        // Calculate all rolling Ao12s to find best Ao12
-        var bestAo12: Long? = null
-        if (solves.size >= 12) {
-            for (i in 12..solves.size) {
-                val sub = solves.subList(0, i)
-                val ao12 = calculateAo12(sub)
-                if (ao12 != null && ao12 != Long.MAX_VALUE) {
-                    if (bestAo12 == null || ao12 < bestAo12) {
-                        bestAo12 = ao12
-                    }
-                }
-            }
-        }
-
-        val solvesWithTps = solves.mapNotNull { it.turnsPerSecond }
-        val avgTps = if (solvesWithTps.isNotEmpty()) solvesWithTps.average() else null
+        val bestAo5 = bestTrimmedWindow(solves, 5)
+        val bestAo12 = bestTrimmedWindow(solves, 12)
 
         return SessionStats(
             solveCount = solves.size,
