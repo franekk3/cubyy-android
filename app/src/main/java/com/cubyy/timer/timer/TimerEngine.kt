@@ -10,6 +10,7 @@ import com.cubyy.timer.data.Penalty
 import com.cubyy.timer.data.SettingsRepository
 import com.cubyy.timer.data.Solve
 import com.cubyy.timer.data.SolveRepository
+import com.cubyy.timer.scramble.ScrambleQueue
 import com.cubyy.timer.scramble.ScrambleGenerator
 import com.cubyy.timer.scramble.WcaEvent
 import com.cubyy.timer.smartcube.SmartCubeManager
@@ -61,6 +62,7 @@ class TimerEngine(
 ) {
     val userSettings = settingsRepository.settings
     private val scope = CoroutineScope(Dispatchers.Main)
+    private val scrambleQueue = ScrambleQueue(context)
 
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -202,6 +204,17 @@ class TimerEngine(
         }
     }
 
+    fun resetAfterDataClear() {
+        holdJob?.cancel()
+        inspectionJob?.cancel()
+        timerJob?.cancel()
+        beginInspectionOnRelease = false
+        beginSolveOnRelease = false
+        _smartCubeSolveSummary.value = null
+        clearRecoveryState()
+        requestScramble(solveRepository.currentSession.value.eventId, resetTimerState = true)
+    }
+
     fun newScramble() {
         if (_status.value == TimerStatus.RUNNING || _isGeneratingScramble.value) return
         _smartCubeSolveSummary.value = null
@@ -230,9 +243,10 @@ class TimerEngine(
         }
         scope.launch {
             val result = runCatching {
-                withContext(Dispatchers.Default) {
-                    if (event.id == "333mbf") ScrambleGenerator.generateMultiBlind(_multiBlindAttempted.value)
-                    else ScrambleGenerator.generate(event.id)
+                if (event.id == "333mbf") {
+                    withContext(Dispatchers.Default) { ScrambleGenerator.generateMultiBlind(_multiBlindAttempted.value) }
+                } else {
+                    scrambleQueue.take(event.id)
                 }
             }
             if (requestId != scrambleRequestId) return@launch
@@ -242,6 +256,7 @@ class TimerEngine(
                 resetVirtualCubeToSolved()
                 resetScrambleTracking()
                 _scrambleGenerationError.value = null
+                if (event.id != "333mbf") scrambleQueue.prefetch(event.id)
             }.onFailure { error ->
                 targetScramble = ""
                 _currentScramble.value = ""

@@ -13,6 +13,10 @@ import java.util.UUID
 
 data class UserSettings(
     val timerWidgets: List<TimerWidget> = TimerWidget.defaults,
+    val interfaceScale: Float = 1f,
+    val showScramblePreview: Boolean = true,
+    val scramblePreviewPosition: String = "RIGHT",
+    val scramblePreviewScale: Float = 1f,
     val inspectionEnabled: Boolean = false,
     val inspectionSeconds: Int = 15,
     val holdToStartMillis: Long = 300L,
@@ -21,6 +25,7 @@ data class UserSettings(
     val smartCubeAutoStop: Boolean = true,
     val navigationSwipeEnabled: Boolean = false,
     val cubeScale: Float = 1f,
+    val ganTimerScale: Float = 1f,
     val scrambleFontScale: Float = 1f,
     val timerFontScale: Float = 1f,
     val appFont: String = "SANS",
@@ -45,11 +50,36 @@ data class UserSettings(
     val landscapeWallpaperOverlayAlpha: Float = -1f
 )
 
+data class WallpaperTransform(
+    val uri: String?,
+    val scale: Float,
+    val offsetX: Float,
+    val offsetY: Float,
+    val rotation: Int,
+    val overlayAlpha: Float
+)
+
+fun UserSettings.wallpaperFor(landscape: Boolean): WallpaperTransform {
+    val useLandscape = if (landscape) landscapeWallpaperUri != null || portraitWallpaperUri == null
+        else portraitWallpaperUri == null && landscapeWallpaperUri != null
+    return if (useLandscape) WallpaperTransform(
+        landscapeWallpaperUri, landscapeWallpaperScale, landscapeWallpaperOffsetX,
+        landscapeWallpaperOffsetY, landscapeWallpaperRotation, landscapeWallpaperOverlayAlpha
+    ) else WallpaperTransform(
+        portraitWallpaperUri, portraitWallpaperScale, portraitWallpaperOffsetX,
+        portraitWallpaperOffsetY, portraitWallpaperRotation, portraitWallpaperOverlayAlpha
+    )
+}
+
 class SettingsRepository(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "cubyy_settings"
         private const val KEY_TIMER_WIDGETS = "timer_widgets"
+        private const val KEY_SHOW_SCRAMBLE_PREVIEW = "show_scramble_preview"
+        private const val KEY_INTERFACE_SCALE = "interface_scale"
+        private const val KEY_PREVIEW_POSITION = "scramble_preview_position"
+        private const val KEY_PREVIEW_SCALE = "scramble_preview_scale"
         private const val KEY_INSPECTION_ENABLED = "inspection_enabled"
         private const val KEY_INSPECTION_SECONDS = "inspection_seconds"
         private const val KEY_HOLD_MILLIS = "hold_millis"
@@ -60,6 +90,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_THEME = "theme_mode"
         private const val KEY_COLOR_THEME = "color_theme"
         private const val KEY_HIDE_TIMER = "hide_timer_during_solve"
+        private const val KEY_GAN_TIMER_SCALE = "gan_timer_scale"
         private const val KEY_CUBE_SCALE = "cube_scale"
         private const val KEY_CUBE_APPEARANCE = "cube_appearance"
         private const val KEY_SCRAMBLE_FONT_SCALE = "scramble_font_scale"
@@ -81,7 +112,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_PORTRAIT_WALLPAPER_OVERLAY = "portrait_wallpaper_overlay"
         private const val KEY_LANDSCAPE_WALLPAPER_OVERLAY = "landscape_wallpaper_overlay"
         private val FONT_OPTIONS = setOf("SANS", "SERIF", "MONO", "CURSIVE")
-        private val SUPPORTED_LANGUAGES = setOf("en", "pl", "de", "es", "fr", "ru", "uk")
+        private val SUPPORTED_LANGUAGES = setOf("en", "pl", "de", "es", "fr", "ru", "uk", "ja", "zh")
         private val TIMER_FONT_OPTIONS = FONT_OPTIONS + "APP"
         private val COLOR_THEMES = setOf("DYNAMIC", "BLUE", "GREEN", "YELLOW", "RED")
         private val CUSTOM_COLOR_PATTERN = Regex("CUSTOM:#[0-9A-Fa-f]{6}")
@@ -96,6 +127,10 @@ class SettingsRepository(context: Context) {
     private fun loadSettings(): UserSettings {
         return UserSettings(
             timerWidgets = TimerWidget.normalize(prefs.getString(KEY_TIMER_WIDGETS, "")?.split(",").orEmpty()),
+            showScramblePreview = prefs.getBoolean(KEY_SHOW_SCRAMBLE_PREVIEW, true),
+            interfaceScale = prefs.getFloat(KEY_INTERFACE_SCALE, 1f).coerceIn(0.8f, 1.2f),
+            scramblePreviewPosition = prefs.getString(KEY_PREVIEW_POSITION, "RIGHT").validPreviewPosition(),
+            scramblePreviewScale = prefs.getFloat(KEY_PREVIEW_SCALE, 1f).coerceIn(0.7f, 1.4f),
             inspectionEnabled = prefs.getBoolean(KEY_INSPECTION_ENABLED, false),
             inspectionSeconds = prefs.getInt(KEY_INSPECTION_SECONDS, 15).coerceIn(1, 60),
             holdToStartMillis = prefs.getLong(KEY_HOLD_MILLIS, 300L).coerceIn(150L, 750L),
@@ -103,6 +138,7 @@ class SettingsRepository(context: Context) {
             smartCubeAutoStart = prefs.getBoolean(KEY_SMART_START, true),
             smartCubeAutoStop = prefs.getBoolean(KEY_SMART_STOP, true),
             navigationSwipeEnabled = prefs.getBoolean(KEY_NAVIGATION_SWIPE, false),
+            ganTimerScale = prefs.getFloat(KEY_GAN_TIMER_SCALE, 1f).coerceIn(0.7f, 1.3f),
             cubeScale = prefs.getFloat(KEY_CUBE_SCALE, 1f).coerceIn(0.7f, 1.3f),
             cubeAppearance = prefs.getString(KEY_CUBE_APPEARANCE, "CLASSIC")
                 ?.takeIf { it == "CLASSIC" || it == "STICKERLESS" } ?: "CLASSIC",
@@ -131,6 +167,47 @@ class SettingsRepository(context: Context) {
             portraitWallpaperOverlayAlpha = loadWallpaperOverlay(KEY_PORTRAIT_WALLPAPER_OVERLAY),
             landscapeWallpaperOverlayAlpha = loadWallpaperOverlay(KEY_LANDSCAPE_WALLPAPER_OVERLAY)
         )
+    }
+
+    fun resetToDefaults(restartSetup: Boolean = false) {
+        val oldWallpapers = listOfNotNull(_settings.value.portraitWallpaperUri, _settings.value.landscapeWallpaperUri).distinct()
+        val defaults = UserSettings(setupCompleted = !restartSetup)
+        restoreFullBackupData(SettingsRepositoryBackupSnapshot(defaults, null, null))
+        _settings.value = defaults
+        prefs.edit().putBoolean(KEY_SETUP_COMPLETED, defaults.setupCompleted).apply()
+        for (uri in oldWallpapers.map(Uri::parse)) {
+            if (uri.scheme == "content") {
+                runCatching {
+                    appContext.contentResolver.releasePersistableUriPermission(
+                        uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+        }
+        File(appContext.filesDir, "restored_wallpapers").deleteRecursively()
+    }
+
+    fun updateShowScramblePreview(enabled: Boolean) {
+        _settings.value = _settings.value.copy(showScramblePreview = enabled)
+        prefs.edit().putBoolean(KEY_SHOW_SCRAMBLE_PREVIEW, enabled).apply()
+    }
+
+    fun updateInterfaceScale(scale: Float) {
+        val value = scale.coerceIn(0.8f, 1.2f)
+        _settings.value = _settings.value.copy(interfaceScale = value)
+        prefs.edit().putFloat(KEY_INTERFACE_SCALE, value).apply()
+    }
+
+    fun updatePreviewPosition(position: String) {
+        val value = position.validPreviewPosition()
+        _settings.value = _settings.value.copy(scramblePreviewPosition = value)
+        prefs.edit().putString(KEY_PREVIEW_POSITION, value).apply()
+    }
+
+    fun updatePreviewScale(scale: Float) {
+        val value = scale.coerceIn(0.7f, 1.4f)
+        _settings.value = _settings.value.copy(scramblePreviewScale = value)
+        prefs.edit().putFloat(KEY_PREVIEW_SCALE, value).apply()
     }
 
     fun updateTimerWidget(slot: Int, widget: TimerWidget) {
@@ -173,6 +250,10 @@ class SettingsRepository(context: Context) {
         val value = _settings.value
         return JSONObject()
             .put("timerWidgets", org.json.JSONArray(value.timerWidgets.map { it.name }))
+            .put("interfaceScale", value.interfaceScale)
+            .put("showScramblePreview", value.showScramblePreview)
+            .put("scramblePreviewPosition", value.scramblePreviewPosition)
+            .put("scramblePreviewScale", value.scramblePreviewScale)
             .put("inspectionEnabled", value.inspectionEnabled)
             .put("inspectionSeconds", value.inspectionSeconds)
             .put("holdToStartMillis", value.holdToStartMillis)
@@ -181,6 +262,7 @@ class SettingsRepository(context: Context) {
             .put("smartCubeAutoStop", value.smartCubeAutoStop)
             .put("navigationSwipeEnabled", value.navigationSwipeEnabled)
             .put("cubeScale", value.cubeScale)
+            .put("ganTimerScale", value.ganTimerScale)
             .put("scrambleFontScale", value.scrambleFontScale)
             .put("timerFontScale", value.timerFontScale)
             .put("appFont", value.appFont)
@@ -224,6 +306,10 @@ class SettingsRepository(context: Context) {
         )
         val settings = UserSettings(
             timerWidgets = widgets,
+            showScramblePreview = data.optBoolean("showScramblePreview", true),
+            interfaceScale = data.optDouble("interfaceScale", 1.0).toFloat().coerceIn(0.8f, 1.2f),
+            scramblePreviewPosition = data.optString("scramblePreviewPosition", "RIGHT").validPreviewPosition(),
+            scramblePreviewScale = data.optDouble("scramblePreviewScale", 1.0).toFloat().coerceIn(0.7f, 1.4f),
             inspectionEnabled = data.optBoolean("inspectionEnabled", defaults.inspectionEnabled),
             inspectionSeconds = data.optInt("inspectionSeconds", defaults.inspectionSeconds).coerceIn(1, 60),
             holdToStartMillis = data.optLong("holdToStartMillis", defaults.holdToStartMillis).coerceIn(150L, 750L),
@@ -231,6 +317,7 @@ class SettingsRepository(context: Context) {
             smartCubeAutoStart = data.optBoolean("smartCubeAutoStart", defaults.smartCubeAutoStart),
             smartCubeAutoStop = data.optBoolean("smartCubeAutoStop", defaults.smartCubeAutoStop),
             navigationSwipeEnabled = data.optBoolean("navigationSwipeEnabled", defaults.navigationSwipeEnabled),
+            ganTimerScale = data.optDouble("ganTimerScale", 1.0).toFloat().coerceIn(0.7f, 1.3f),
             cubeScale = data.optDouble("cubeScale", defaults.cubeScale.toDouble()).toFloat().coerceIn(0.7f, 1.3f),
             scrambleFontScale = data.optDouble("scrambleFontScale", defaults.scrambleFontScale.toDouble()).toFloat().coerceIn(0.75f, 1.5f),
             timerFontScale = data.optDouble("timerFontScale", defaults.timerFontScale.toDouble()).toFloat().coerceIn(0.75f, 1.5f),
@@ -271,6 +358,10 @@ class SettingsRepository(context: Context) {
         )
         val editor = prefs.edit().clear()
             .putString(KEY_TIMER_WIDGETS, restored.timerWidgets.joinToString(",") { it.name })
+            .putFloat(KEY_INTERFACE_SCALE, restored.interfaceScale)
+            .putBoolean(KEY_SHOW_SCRAMBLE_PREVIEW, restored.showScramblePreview)
+            .putString(KEY_PREVIEW_POSITION, restored.scramblePreviewPosition)
+            .putFloat(KEY_PREVIEW_SCALE, restored.scramblePreviewScale)
             .putBoolean(KEY_INSPECTION_ENABLED, restored.inspectionEnabled)
             .putInt(KEY_INSPECTION_SECONDS, restored.inspectionSeconds)
             .putLong(KEY_HOLD_MILLIS, restored.holdToStartMillis)
@@ -279,6 +370,7 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_SMART_STOP, restored.smartCubeAutoStop)
             .putBoolean(KEY_NAVIGATION_SWIPE, restored.navigationSwipeEnabled)
             .putFloat(KEY_CUBE_SCALE, restored.cubeScale)
+            .putFloat(KEY_GAN_TIMER_SCALE, restored.ganTimerScale)
             .putFloat(KEY_SCRAMBLE_FONT_SCALE, restored.scrambleFontScale)
             .putFloat(KEY_TIMER_FONT_SCALE, restored.timerFontScale)
             .putString(KEY_APP_FONT, restored.appFont)
@@ -381,6 +473,12 @@ class SettingsRepository(context: Context) {
         prefs.edit().putBoolean(KEY_HIDE_TIMER, hidden).apply()
     }
 
+    fun updateGanTimerScale(scale: Float) {
+        val value = scale.coerceIn(0.7f, 1.3f)
+        _settings.value = _settings.value.copy(ganTimerScale = value)
+        prefs.edit().putFloat(KEY_GAN_TIMER_SCALE, value).apply()
+    }
+
     fun updateCubeScale(scale: Float) {
         val value = scale.coerceIn(0.7f, 1.3f)
         _settings.value = _settings.value.copy(cubeScale = value)
@@ -414,7 +512,66 @@ class SettingsRepository(context: Context) {
         }.apply()
     }
 
+    /** Remove both orientations so the other image cannot reappear as a fallback. */
+    fun removeAllWallpapers() {
+        val oldUris = listOfNotNull(
+            _settings.value.portraitWallpaperUri, _settings.value.landscapeWallpaperUri
+        ).distinct()
+        _settings.value = _settings.value.copy(
+            portraitWallpaperUri = null, landscapeWallpaperUri = null,
+            portraitWallpaperScale = 1f, landscapeWallpaperScale = 1f,
+            portraitWallpaperOffsetX = 0f, portraitWallpaperOffsetY = 0f,
+            landscapeWallpaperOffsetX = 0f, landscapeWallpaperOffsetY = 0f,
+            portraitWallpaperRotation = 0, landscapeWallpaperRotation = 0,
+            portraitWallpaperOverlayAlpha = -1f, landscapeWallpaperOverlayAlpha = -1f
+        )
+        prefs.edit().apply {
+            listOf(
+                KEY_PORTRAIT_WALLPAPER, KEY_LANDSCAPE_WALLPAPER,
+                KEY_PORTRAIT_WALLPAPER_SCALE, KEY_PORTRAIT_WALLPAPER_X, KEY_PORTRAIT_WALLPAPER_Y,
+                KEY_LANDSCAPE_WALLPAPER_SCALE, KEY_LANDSCAPE_WALLPAPER_X, KEY_LANDSCAPE_WALLPAPER_Y,
+                KEY_PORTRAIT_WALLPAPER_ROTATION, KEY_LANDSCAPE_WALLPAPER_ROTATION,
+                KEY_PORTRAIT_WALLPAPER_OVERLAY, KEY_LANDSCAPE_WALLPAPER_OVERLAY
+            ).forEach { remove(it) }
+        }.apply()
+        oldUris.map(Uri::parse).filter { it.scheme == "content" }.forEach { uri ->
+            runCatching {
+                appContext.contentResolver.releasePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        // Only remove copies owned by Cubyy. Original media remains untouched.
+        File(appContext.filesDir, "restored_wallpapers").deleteRecursively()
+    }
+
+    // A shared image also shares its transform until this orientation is edited.
+    private fun detachWallpaperForEditing(landscape: Boolean) {
+        val current = _settings.value
+        val targetUri = if (landscape) current.landscapeWallpaperUri else current.portraitWallpaperUri
+        val source = current.wallpaperFor(landscape)
+        if (targetUri != null || source.uri == null) return
+        _settings.value = if (landscape) current.copy(
+            landscapeWallpaperUri = source.uri, landscapeWallpaperScale = source.scale,
+            landscapeWallpaperOffsetX = source.offsetX, landscapeWallpaperOffsetY = source.offsetY,
+            landscapeWallpaperRotation = source.rotation, landscapeWallpaperOverlayAlpha = source.overlayAlpha
+        ) else current.copy(
+            portraitWallpaperUri = source.uri, portraitWallpaperScale = source.scale,
+            portraitWallpaperOffsetX = source.offsetX, portraitWallpaperOffsetY = source.offsetY,
+            portraitWallpaperRotation = source.rotation, portraitWallpaperOverlayAlpha = source.overlayAlpha
+        )
+        prefs.edit().apply {
+            putString(if (landscape) KEY_LANDSCAPE_WALLPAPER else KEY_PORTRAIT_WALLPAPER, source.uri)
+            putFloat(if (landscape) KEY_LANDSCAPE_WALLPAPER_SCALE else KEY_PORTRAIT_WALLPAPER_SCALE, source.scale)
+            putFloat(if (landscape) KEY_LANDSCAPE_WALLPAPER_X else KEY_PORTRAIT_WALLPAPER_X, source.offsetX)
+            putFloat(if (landscape) KEY_LANDSCAPE_WALLPAPER_Y else KEY_PORTRAIT_WALLPAPER_Y, source.offsetY)
+            putInt(if (landscape) KEY_LANDSCAPE_WALLPAPER_ROTATION else KEY_PORTRAIT_WALLPAPER_ROTATION, source.rotation)
+            putFloat(if (landscape) KEY_LANDSCAPE_WALLPAPER_OVERLAY else KEY_PORTRAIT_WALLPAPER_OVERLAY, source.overlayAlpha)
+        }.apply()
+    }
+
     fun updateWallpaperTransform(landscape: Boolean, scale: Float, offsetX: Float, offsetY: Float) {
+        detachWallpaperForEditing(landscape)
         val safeScale = scale.coerceIn(0.35f, 6f)
         val safeX = offsetX.coerceIn(-1f, 1f)
         val safeY = offsetY.coerceIn(-1f, 1f)
@@ -438,6 +595,7 @@ class SettingsRepository(context: Context) {
     }
 
     fun rotateWallpaperClockwise(landscape: Boolean) {
+        detachWallpaperForEditing(landscape)
         val key = if (landscape) KEY_LANDSCAPE_WALLPAPER_ROTATION else KEY_PORTRAIT_WALLPAPER_ROTATION
         val current = if (landscape) _settings.value.landscapeWallpaperRotation else _settings.value.portraitWallpaperRotation
         val rotation = (current + 90) % 360
@@ -450,6 +608,7 @@ class SettingsRepository(context: Context) {
     }
 
     fun updateWallpaperOverlay(landscape: Boolean, alpha: Float?) {
+        detachWallpaperForEditing(landscape)
         val safeAlpha = alpha?.coerceIn(0f, 0.85f) ?: -1f
         val key = if (landscape) KEY_LANDSCAPE_WALLPAPER_OVERLAY else KEY_PORTRAIT_WALLPAPER_OVERLAY
         _settings.value = if (landscape) {
@@ -487,3 +646,5 @@ internal data class SettingsRepositoryBackupSnapshot(
 
 private fun Int.normalizedRotation(): Int = ((this % 360) + 360) % 360
 
+
+private fun String?.validPreviewPosition(): String = this?.takeIf { it in setOf("LEFT", "CENTER", "RIGHT") } ?: "RIGHT"

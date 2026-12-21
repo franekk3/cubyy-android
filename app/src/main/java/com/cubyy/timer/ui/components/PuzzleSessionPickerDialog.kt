@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.cubyy.timer.data.PuzzleSession
 import com.cubyy.timer.scramble.WcaEvent
 
@@ -56,6 +58,8 @@ fun PuzzleSessionPickerDialog(
     var showPuzzleChooser by remember(currentSession.id, restrictToThreeByThree) { mutableStateOf(true) }
     val eventSessions = sessions.filter { it.eventId == selectedEventId }
     AlertDialog(
+        modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(0.94f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -69,15 +73,13 @@ fun PuzzleSessionPickerDialog(
                         style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val tileWidth = (maxWidth - 12.dp) / 3
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            maxItemsInEachRow = 3,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            availableEvents.forEach { event ->
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        availableEvents.chunked(3).forEach { rowEvents ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                rowEvents.forEach { event ->
                                 val selected = event.id == selectedEventId
                                 val labels = event.pickerLabels()
                                 Card(
@@ -85,7 +87,7 @@ fun PuzzleSessionPickerDialog(
                                         selectedEventId = event.id
                                         showPuzzleChooser = false
                                     },
-                                    modifier = Modifier.width(tileWidth),
+                                    modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp),
                                     colors = CardDefaults.cardColors(
                                         containerColor = if (selected) {
@@ -124,6 +126,10 @@ fun PuzzleSessionPickerDialog(
                                             )
                                         }
                                     }
+                                }
+                                }
+                                repeat(3 - rowEvents.size) {
+                                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                                 }
                             }
                         }

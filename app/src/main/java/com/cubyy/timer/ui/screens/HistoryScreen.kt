@@ -655,7 +655,7 @@ private fun SolveTimeTrendChart(solves: List<Solve>) {
     val plotted = solves.takeLast(40).filter { it.penalty != Penalty.DNF }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
             contentColor = MaterialTheme.colorScheme.onSurface
@@ -750,48 +750,31 @@ private fun SessionStatsCard(stats: SessionStats, solves: List<Solve>) {
         "Total time" to Solve.formatMillis(solves.sumOf { it.timeMillis }),
         "Average TPS" to (stats.averageTps?.let { String.format(appLocale, "%.2f", it) } ?: "-")
     )
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                "Session statistics",
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Start,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = if (maxWidth >= 700.dp) 4 else 2
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    metrics.chunked(columns).forEach { rowMetrics ->
-                        Row(Modifier.fillMaxWidth()) {
-                            rowMetrics.forEach { (label, value) ->
-                                Box(
-                                    Modifier.weight(1f).padding(vertical = 8.dp, horizontal = 3.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    StatCell(label, value)
-                                }
-                            }
-                            repeat(columns - rowMetrics.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Session statistics", style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SummaryMetric(metrics[0].first, metrics[0].second, Modifier.weight(1f))
+            SummaryMetric("Time spent", Solve.formatMillis(solves.sumOf { it.timeMillis }), Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SummaryMetric("Best single", metrics[2].second, Modifier.weight(1f))
+            SummaryMetric("Mean", metrics[1].second, Modifier.weight(1f))
+        }
+        StatisticsCard("Session averages", "Current and best averages") {
+            metrics.drop(4).take(4).chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { (label, value) -> SummaryMetric(label, value, Modifier.weight(1f)) }
                 }
             }
+        }
+        StatisticsCard("More statistics", "Long averages and turning speed") {
+            metrics.subList(8, 12).chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { (label, value) -> SummaryMetric(label, value, Modifier.weight(1f)) }
+                }
+            }
+            SummaryMetric(metrics[13].first, metrics[13].second, Modifier.fillMaxWidth())
         }
     }
 }
@@ -1018,7 +1001,7 @@ private fun SolveDetailContent(
                     WcaScrambleImages(
                         eventId = solve.eventId,
                         scramble = solve.scramble,
-                        renderScale = 4f,
+                        allowSave = true,
                         modifier = Modifier
                             .fillMaxWidth(scrambleImageWidthFraction)
                             .widthIn(max = if (isTablet) 300.dp else 265.dp)
@@ -1068,7 +1051,7 @@ private fun SolveDetailContent(
                         WcaScrambleImages(
                             eventId = solve.eventId,
                             scramble = solve.scramble,
-                            renderScale = 4f,
+                            allowSave = true,
                             modifier = Modifier
                                 .fillMaxWidth(scrambleImageWidthFraction)
                                 .widthIn(max = if (isTablet) 300.dp else 265.dp)

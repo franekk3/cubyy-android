@@ -133,7 +133,9 @@ private fun FirstRunSetupDialog(
     val appIcon = remember(context) {
         context.packageManager.getApplicationIcon(context.applicationInfo).toBitmap(256, 256).asImageBitmap()
     }
-    val maxHeight = (LocalConfiguration.current.screenHeightDp - 32).coerceAtLeast(280).dp
+    val configuration = LocalConfiguration.current
+    val isTablet = configuration.smallestScreenWidthDp >= 600
+    val maxHeight = (configuration.screenHeightDp - 32).coerceAtLeast(280).dp
     val titles = listOf("Welcome to Cubyy", "Restore or start fresh", "Choose a language", "Choose a color theme", "Choose an app font")
     CompositionLocalProvider(LocalAppLanguage provides language) {
         Dialog(
@@ -141,7 +143,8 @@ private fun FirstRunSetupDialog(
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)
         ) {
             Card(
-                modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = minOf(680.dp, maxHeight)),
+                modifier = Modifier.widthIn(max = if (isTablet) 500.dp else 600.dp)
+                    .fillMaxWidth(0.94f).heightIn(max = minOf(680.dp, maxHeight)),
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
@@ -181,7 +184,7 @@ private fun FirstRunSetupDialog(
                             Text(titles[page], style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             when (page) {
                                 0 -> {
-                                    Text("v1.2", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("v1.3", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("Set up the app your way. You can change these choices later in Settings.", style = MaterialTheme.typography.bodyMedium)
                                 }
                                 1 -> {

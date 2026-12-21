@@ -1,6 +1,7 @@
 package com.cubyy.timer.ui.components
 
 import android.graphics.Bitmap
+import com.cubyy.timer.data.wallpaperFor
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -31,20 +32,13 @@ fun AppWallpaperLayer(
 ) {
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
-    val uri = if (landscape) {
-        settings.landscapeWallpaperUri ?: settings.portraitWallpaperUri
-    } else {
-        settings.portraitWallpaperUri ?: settings.landscapeWallpaperUri
-    }
-    val scale = if (landscape) settings.landscapeWallpaperScale else settings.portraitWallpaperScale
-    val offsetX = if (landscape) settings.landscapeWallpaperOffsetX else settings.portraitWallpaperOffsetX
-    val offsetY = if (landscape) settings.landscapeWallpaperOffsetY else settings.portraitWallpaperOffsetY
-    val rotation = if (landscape) settings.landscapeWallpaperRotation else settings.portraitWallpaperRotation
-    val selectedOverlayAlpha = if (landscape) {
-        settings.landscapeWallpaperOverlayAlpha
-    } else {
-        settings.portraitWallpaperOverlayAlpha
-    }
+    val transform = settings.wallpaperFor(landscape)
+    val uri = transform.uri
+    val scale = transform.scale
+    val offsetX = transform.offsetX
+    val offsetY = transform.offsetY
+    val rotation = transform.rotation
+    val selectedOverlayAlpha = transform.overlayAlpha
     val overlayAlpha = if (selectedOverlayAlpha >= 0f) selectedOverlayAlpha else if (darkTheme) 0.46f else 0.58f
     Box(modifier = modifier) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
@@ -71,6 +65,14 @@ fun WallpaperImage(
     contentScale: ContentScale = ContentScale.Fit
 ) {
     val context = LocalContext.current
+    val kind by produceState<WallpaperKind?>(null, uri) {
+        value = withContext(Dispatchers.IO) { wallpaperKind(context.applicationContext, uri) }
+    }
+    if (kind == null) return
+    if (kind != WallpaperKind.IMAGE) {
+        AnimatedWallpaper(uri, kind!!, scale, offsetX, offsetY, rotationDegrees, modifier, onImageDimensions)
+        return
+    }
     val bitmap by produceState<Bitmap?>(initialValue = null, uri) {
         value = withContext(Dispatchers.IO) { cachedWallpaper(context.applicationContext, uri) }
     }

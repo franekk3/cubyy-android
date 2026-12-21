@@ -33,7 +33,7 @@ enum class WcaEvent(
 
     fun drawScrambleSvg(scramble: String): String {
         val puzzle = tnoodle.scrambler
-        return puzzle.drawScramble(scramble, puzzle.defaultColorScheme).toString()
+        return puzzle.drawScramble(scramble, PuzzlePalette.scheme(puzzle.defaultColorScheme)).toString()
     }
 
     companion object {

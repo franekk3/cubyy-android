@@ -67,7 +67,7 @@ internal fun OverallStatisticsSection(solves: List<Solve>, sessions: List<Puzzle
 private data class Breakdown(val label: String, val count: Int, val duration: Long)
 
 @Composable
-private fun SummaryMetric(label: String, value: String, modifier: Modifier) {
+internal fun SummaryMetric(label: String, value: String, modifier: Modifier) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
@@ -90,11 +90,11 @@ private fun SummaryMetric(label: String, value: String, modifier: Modifier) {
 }
 
 @Composable
-private fun StatisticsCard(title: String, subtitle: String, content: @Composable () -> Unit) {
+internal fun StatisticsCard(title: String, subtitle: String, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f), contentColor = MaterialTheme.colorScheme.onSurface)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -31,7 +31,7 @@ import com.cubyy.timer.ui.localization.Text
 import com.cubyy.timer.ui.localization.LocalAppLanguage
 import com.cubyy.timer.ui.localization.localize
 
-private val TimerWidget.icon: ImageVector
+internal val TimerWidget.icon: ImageVector
     get() = when (this) {
         TimerWidget.SOLVES -> Icons.Default.Numbers
         TimerWidget.BEST, TimerWidget.WORST -> Icons.Default.EmojiEvents

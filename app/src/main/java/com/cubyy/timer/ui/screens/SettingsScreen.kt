@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.window.DialogProperties
+import com.cubyy.timer.data.wallpaperFor
 import com.cubyy.timer.data.SettingsRepository
 import com.cubyy.timer.data.SolveRepository
 import com.cubyy.timer.data.CsTimerImportSummary
@@ -114,13 +115,16 @@ import com.cubyy.timer.ui.components.ScrollToTopButton
 import com.cubyy.timer.ui.components.WallpaperImage
 import com.cubyy.timer.ui.theme.fontFamilyFor
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
     settingsRepository: SettingsRepository,
     solveRepository: SolveRepository,
     smartCubeManager: SmartCubeManager,
-    rootRequest: Int
+    rootRequest: Int,
+    dataActionsEnabled: Boolean,
+    onDataCleared: () -> Unit
 ) {
     val isTablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val settings by settingsRepository.settings.collectAsState()
@@ -147,6 +151,8 @@ fun SettingsScreen(
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var pendingFullBackup by remember { mutableStateOf<FullAppBackupDocument?>(null) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
+    var pendingDataAction by remember { mutableStateOf<String?>(null) }
+    var dataActionMessage by remember { mutableStateOf<String?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showWallpaperSliders by remember { mutableStateOf(false) }
@@ -249,7 +255,7 @@ fun SettingsScreen(
     }
 
     val systemBackEnabled = selectedCategory != null && !showCustomColorDialog &&
-        !showWallpaperDialog && !showExportDialog && pendingImport == null && pendingFullBackup == null && backupMessage == null
+        !showWallpaperDialog && !showExportDialog && pendingImport == null && pendingFullBackup == null && backupMessage == null && pendingDataAction == null && dataActionMessage == null
     BackHandler(enabled = systemBackEnabled) {
         selectedCategory = null
         coroutineScope.launch { pageListStates[null]?.scrollToItem(0) }
@@ -534,6 +540,38 @@ fun SettingsScreen(
             }
         }
 
+        if (displayedCategory == SettingsCategory.DATA)
+        item {
+            SettingSectionHeader("Data management")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Restore all app preferences to their defaults. Your solves and sessions are kept.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = { pendingDataAction = "settings" }, enabled = dataActionsEnabled,
+                        modifier = Modifier.fillMaxWidth()) { Text("Reset settings") }
+                    Text("Delete all solves, sessions, preferences, wallpapers and the saved device from Cubyy.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = { pendingDataAction = "all" }, enabled = dataActionsEnabled,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )) { Text("Delete all data") }
+                    if (!dataActionsEnabled) {
+                        Text("Stop the timer before changing app data.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
         // Appearance category contains the cube preview, theme controls, and wallpaper.
         if (displayedCategory == SettingsCategory.APPEARANCE)
         item {
@@ -573,6 +611,36 @@ fun SettingsScreen(
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    InterfaceScaleSetting(settings.interfaceScale, settingsRepository::updateInterfaceScale)
+                    SettingToggleRow(
+                        title = "Show scramble preview",
+                        subtitle = "Display the puzzle diagram beside timer widgets",
+                        checked = settings.showScramblePreview,
+                        onCheckedChange = settingsRepository::updateShowScramblePreview
+                    )
+                    Text("Scramble preview position", style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf("LEFT" to "Left", "CENTER" to "Center", "RIGHT" to "Right").forEachIndexed { index, (position, label) ->
+                            SegmentedButton(
+                                selected = settings.scramblePreviewPosition == position,
+                                onClick = { settingsRepository.updatePreviewPosition(position) },
+                                shape = SegmentedButtonDefaults.itemShape(index, 3)
+                            ) { Text(label) }
+                        }
+                    }
+                    ScaleSetting(
+                        title = "Scramble preview size",
+                        value = settings.scramblePreviewScale,
+                        valueRange = 0.7f..1.4f,
+                        onValueChange = settingsRepository::updatePreviewScale
+                    )
+                    ScaleSetting(
+                        title = "GAN timer graphic size",
+                        value = settings.ganTimerScale,
+                        valueRange = 0.7f..1.3f,
+                        onValueChange = settingsRepository::updateGanTimerScale
+                    )
                     ScaleSetting(
                         title = "3D cube size",
                         value = settings.cubeScale,
@@ -755,20 +823,14 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Cubyy - Speedcubing Timer v1.2",
+                        text = "Cubyy - Speedcubing Timer v1.3",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Created with Kotlin & Jetpack Compose.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Supported Hardware:\n• GAN smart cubes: 356 i, i Play, i2, i3, i Carry, i Carry S, i Carry 2, GAN 12 ui, Monster Go 3Ai\n• GAN timer: Halo Smart Timer (Bluetooth)\n• MoYu: WeiLong AI, AI 2023\n• GiiKER: Super Cube i3s, i2",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Cubyy is a speedcubing timer with session statistics, WCA scrambles and smart cube integration. Customize your timer and keep your progress in one place.",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -792,9 +854,21 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("View project on GitHub")
                     }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://cubyy.franekk3.workers.dev"))) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Visit Cubyy website") }
                 }
             }
         }
+        if (displayedCategory == SettingsCategory.ABOUT)
+        item {
+            SettingSectionHeader("Device support")
+            HardwareSupportSection()
+        }
+
     }
     }
     ScrollToTopButton(
@@ -877,16 +951,13 @@ fun SettingsScreen(
     if (showWallpaperDialog) {
         val selectedUri = if (wallpaperLandscape) settings.landscapeWallpaperUri else settings.portraitWallpaperUri
         val fallbackUri = if (wallpaperLandscape) settings.portraitWallpaperUri else settings.landscapeWallpaperUri
-        val previewUri = selectedUri ?: fallbackUri
-        val scale = if (wallpaperLandscape) settings.landscapeWallpaperScale else settings.portraitWallpaperScale
-        val offsetX = if (wallpaperLandscape) settings.landscapeWallpaperOffsetX else settings.portraitWallpaperOffsetX
-        val offsetY = if (wallpaperLandscape) settings.landscapeWallpaperOffsetY else settings.portraitWallpaperOffsetY
-        val rotation = if (wallpaperLandscape) settings.landscapeWallpaperRotation else settings.portraitWallpaperRotation
-        val savedOverlayAlpha = if (wallpaperLandscape) {
-            settings.landscapeWallpaperOverlayAlpha
-        } else {
-            settings.portraitWallpaperOverlayAlpha
-        }
+        val transform = settings.wallpaperFor(wallpaperLandscape)
+        val previewUri = transform.uri
+        val scale = transform.scale
+        val offsetX = transform.offsetX
+        val offsetY = transform.offsetY
+        val rotation = transform.rotation
+        val savedOverlayAlpha = transform.overlayAlpha
         val defaultOverlayAlpha = when (settings.themeMode) {
             "DARK" -> 0.46f
             "LIGHT" -> 0.58f
@@ -932,7 +1003,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        "Set one image for both orientations or choose a separate image for each.",
+                        "Choose an image, GIF or video for both orientations or set each separately.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1085,14 +1156,14 @@ fun SettingsScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
-                            onClick = { wallpaperLauncher.launch(arrayOf("image/*")) },
+                            onClick = { wallpaperLauncher.launch(arrayOf("image/*", "video/*")) },
                             modifier = Modifier.weight(1f)
-                        ) { Text(if (selectedUri == null) "Choose image" else "Change image") }
-                        if (selectedUri != null) {
+                        ) { Text(if (selectedUri == null) "Choose media" else "Change media") }
+                        if (previewUri != null) {
                             OutlinedButton(
-                                onClick = { settingsRepository.updateWallpaper(wallpaperLandscape, null) },
+                                onClick = { settingsRepository.removeAllWallpapers() },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Remove") }
+                            ) { Text("Remove wallpapers") }
                         }
                     }
                     if (showWallpaperSliders) {
@@ -1172,6 +1243,57 @@ fun SettingsScreen(
                 ) { Text("Export") }
             },
             dismissButton = { TextButton(onClick = { showExportDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    pendingDataAction?.let { action ->
+        val deleteAll = action == "all"
+        AlertDialog(
+            onDismissRequest = { pendingDataAction = null },
+            title = { Text(if (deleteAll) "Delete all data?" else "Reset settings?") },
+            text = {
+                Text(if (deleteAll)
+                    "This permanently deletes all solves, sessions, settings, wallpapers and the saved device from Cubyy. Exported backups and original wallpaper files are kept."
+                else "All app preferences will return to their defaults. Your solves and sessions will be kept.")
+            },
+            confirmButton = {
+                Button(
+                    enabled = dataActionsEnabled,
+                    onClick = {
+                        if (dataActionsEnabled) {
+                            runCatching {
+                                if (deleteAll) {
+                                    smartCubeManager.stopScan()
+                                    smartCubeManager.disconnect()
+                                    smartCubeManager.restoreConnectionBackupData(org.json.JSONObject())
+                                    solveRepository.clearAllData()
+                                    onDataCleared()
+                                }
+                                settingsRepository.resetToDefaults(restartSetup = deleteAll)
+                            }.onSuccess {
+                                if (!deleteAll) dataActionMessage = "Settings reset. Solves and sessions were kept."
+                            }.onFailure {
+                                dataActionMessage = "Could not complete the data action."
+                            }
+                            pendingDataAction = null
+                        }
+                    },
+                    colors = if (deleteAll) androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ) else androidx.compose.material3.ButtonDefaults.buttonColors()
+                ) { Text(if (deleteAll) "Delete all data" else "Reset settings") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDataAction = null }) { Text("Cancel") } }
+        )
+    }
+
+    dataActionMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { dataActionMessage = null },
+            title = { Text("Data management") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { dataActionMessage = null }) { Text("Done") } }
         )
     }
 
@@ -1307,6 +1429,23 @@ private fun CubeAppearanceOption(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
+    }
+}
+
+@Composable
+private fun InterfaceScaleSetting(value: Float, onChange: (Float) -> Unit) {
+    var draft by remember(value) { mutableStateOf(value) }
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Interface scale", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("${(draft * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("Applied when you release the slider.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Slider(value = draft, onValueChange = { draft = it }, onValueChangeFinished = { onChange(draft) },
+            valueRange = 0.8f..1.2f, steps = 7)
     }
 }
 

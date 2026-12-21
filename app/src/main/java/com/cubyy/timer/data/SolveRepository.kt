@@ -199,6 +199,17 @@ class SolveRepository(context: Context) {
         return true
     }
 
+    fun clearAllData() {
+        val defaults = WcaEvent.all.map { PuzzleSession.default(it.id) }
+        val current = PuzzleSession.default("333")
+        _solves.value = emptyList()
+        _sessions.value = defaults
+        _currentSession.value = current
+        prefs.edit().clear().apply()
+        persistSessions()
+        prefs.edit().putString(KEY_CURRENT_SESSION, current.id).apply()
+    }
+
     fun exportCsTimerBackup(sessionIds: Set<String>): String = CsTimerBackup.export(
         _sessions.value.filter { it.id in sessionIds },
         _solves.value

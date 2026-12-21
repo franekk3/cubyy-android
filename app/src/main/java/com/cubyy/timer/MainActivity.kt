@@ -66,6 +66,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
@@ -117,7 +119,14 @@ class MainActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
 
-            CompositionLocalProvider(LocalAppLanguage provides settings.language) {
+            val deviceDensity = LocalDensity.current
+            val scaledDensity = remember(deviceDensity, settings.interfaceScale) {
+                Density(deviceDensity.density * settings.interfaceScale, deviceDensity.fontScale)
+            }
+            CompositionLocalProvider(
+                LocalAppLanguage provides settings.language,
+                LocalDensity provides scaledDensity
+            ) {
                 SideEffect { Locale.setDefault(Locale.forLanguageTag(settings.language)) }
                 CubyyTheme(
                     darkTheme = isDark,
@@ -270,7 +279,9 @@ fun MainAppContainer(
                             settingsRepository = settingsRepository,
                             solveRepository = solveRepository,
                         smartCubeManager = smartCubeManager,
-                            rootRequest = settingsRootRequest
+                            rootRequest = settingsRootRequest,
+                            dataActionsEnabled = timerStatus == TimerStatus.IDLE || timerStatus == TimerStatus.STOPPED,
+                            onDataCleared = timerEngine::resetAfterDataClear
                         )
                     }
                 }

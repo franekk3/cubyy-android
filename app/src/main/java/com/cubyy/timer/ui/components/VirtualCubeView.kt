@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
+import com.cubyy.timer.scramble.PuzzlePalette
 import com.cubyy.timer.smartcube.model.CubeMove
 import com.cubyy.timer.smartcube.model.CubeColor
 import com.cubyy.timer.smartcube.model.CubeFace
@@ -42,16 +43,16 @@ fun VirtualCubeView(
     CubeIsometric3D(virtualCube, animation, orientation, appearance, autoRotate, modifier.fillMaxWidth().aspectRatio(1.2f))
 }
 
-private fun toComposeColor(cubeColor: CubeColor): Color {
-    return when (cubeColor) {
-        CubeColor.WHITE -> Color(0xFFF0F0F0)
-        CubeColor.YELLOW -> Color(0xFFFFD600)
-        CubeColor.GREEN -> Color(0xFF00E676)
-        CubeColor.BLUE -> Color(0xFF2979FF)
-        CubeColor.RED -> Color(0xFFFF1744)
-        CubeColor.ORANGE -> Color(0xFFFF9100)
+private fun toComposeColor(cubeColor: CubeColor): Color = Color(
+    0xFF000000.toInt() or when (cubeColor) {
+        CubeColor.WHITE -> PuzzlePalette.WHITE
+        CubeColor.YELLOW -> PuzzlePalette.YELLOW
+        CubeColor.GREEN -> PuzzlePalette.GREEN
+        CubeColor.BLUE -> PuzzlePalette.BLUE
+        CubeColor.RED -> PuzzlePalette.RED
+        CubeColor.ORANGE -> PuzzlePalette.ORANGE
     }
-}
+)
 
 private data class CubePoint3D(val x: Float, val y: Float, val z: Float)
 

@@ -31,6 +31,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -189,7 +190,7 @@ fun TimerScreen(
                         .minOfOrNull { it.effectiveTimeMillis }
                 }
             }
-            widget.label to if (widget == TimerWidget.SOLVES) sessionStats.solveCount.toString()
+            widget to if (widget == TimerWidget.SOLVES) sessionStats.solveCount.toString()
                 else value?.let(Solve::formatMillis) ?: "-"
         }
     }
@@ -239,12 +240,6 @@ fun TimerScreen(
             })
         }
     } else Modifier
-    val effectiveCubeScale = userSettings.cubeScale * when {
-        isTablet -> 0.495f
-        isPhoneLandscape -> 0.62f
-        isLandscape -> 0.90f
-        else -> 1f
-    }
 
     // Dynamic color for timer text based on state
     val timerTextColor by animateColorAsState(
@@ -471,23 +466,25 @@ fun TimerScreen(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Spacer(Modifier.height(12.dp))
-                                GanTimerGraphic(status, Modifier.widthIn(max = 400.dp).fillMaxWidth(0.60f).aspectRatio(1000f / 280f))
+                                GanTimerGraphic(status, Modifier.widthIn(max = 400.dp).fillMaxWidth((0.54f * userSettings.ganTimerScale).coerceAtMost(1f)).aspectRatio(1500f / 360f))
                             }
                         }
                     }
                     AnimatedVisibility(
                         visible = connectedDevice?.isTimer == false && currentSession.event.threeByThreeHardware,
-                        modifier = Modifier.weight(0.9f).aspectRatio(1.2f).scale(effectiveCubeScale),
+                        modifier = Modifier.weight(0.9f).fillMaxHeight(),
                         enter = fadeIn(tween(200)) + scaleIn(tween(240), initialScale = 0.94f),
                         exit = fadeOut(tween(140)) + scaleOut(tween(180), targetScale = 0.96f)
                     ) {
-                        VirtualCubeView(
-                            virtualCube = virtualCube,
-                            animation = cubeTurnAnimation,
-                            orientation = displayOrientation,
-                            appearance = userSettings.cubeAppearance,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            VirtualCubeView(
+                                virtualCube = virtualCube,
+                                animation = cubeTurnAnimation,
+                                orientation = displayOrientation,
+                                appearance = userSettings.cubeAppearance,
+                                modifier = Modifier.fillMaxWidth((0.9f * userSettings.cubeScale).coerceAtMost(1f))
+                            )
+                        }
                     }
                 }
             } else {
@@ -522,7 +519,7 @@ fun TimerScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Spacer(Modifier.height(12.dp))
-                            GanTimerGraphic(status, Modifier.widthIn(max = if (isTablet) 380.dp else 400.dp).fillMaxWidth(if (isTablet) 0.44f else 0.74f).aspectRatio(1000f / 280f))
+                            GanTimerGraphic(status, Modifier.widthIn(max = if (isTablet) 380.dp else 400.dp).fillMaxWidth(((if (isTablet) 0.396f else 0.666f) * userSettings.ganTimerScale).coerceAtMost(1f)).aspectRatio(1500f / 360f))
                         }
                     }
                     AnimatedVisibility(
@@ -532,13 +529,17 @@ fun TimerScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Spacer(Modifier.height(12.dp))
-                            VirtualCubeView(
-                                virtualCube = virtualCube,
-                                animation = cubeTurnAnimation,
-                                orientation = displayOrientation,
-                                appearance = userSettings.cubeAppearance,
-                                modifier = Modifier.fillMaxWidth(if (isTablet) 0.40f else 0.58f).aspectRatio(1.2f).scale(effectiveCubeScale)
-                            )
+                            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                val fraction = ((if (isTablet) 0.40f else 0.58f) * userSettings.cubeScale).coerceAtMost(0.9f)
+                                val cubeWidth = minOf(maxWidth * fraction, maxHeight * 1.2f)
+                                VirtualCubeView(
+                                    virtualCube = virtualCube,
+                                    animation = cubeTurnAnimation,
+                                    orientation = displayOrientation,
+                                    appearance = userSettings.cubeAppearance,
+                                    modifier = Modifier.width(cubeWidth)
+                                )
+                            }
                         }
                     }
                 }
@@ -551,7 +552,9 @@ fun TimerScreen(
                 useHorizontalStats = isTablet || isPhoneLandscape || connectedDevice?.isTimer == false,
                 eventId = currentSession.eventId,
                 scramble = scramble,
-                showScrambleImage = connectedDevice?.isTimer != false && scramble.isNotBlank(),
+                showScrambleImage = userSettings.showScramblePreview && connectedDevice?.isTimer != false && scramble.isNotBlank(),
+                previewPosition = userSettings.scramblePreviewPosition,
+                previewScale = userSettings.scramblePreviewScale,
                 touchTimerModifier = touchTimerModifier,
                 quickStatsScale = quickStatsScale,
                 compactLayout = isPhoneLandscape
@@ -840,25 +843,12 @@ private fun GanTimerGraphic(status: TimerStatus, modifier: Modifier = Modifier) 
         TimerStatus.BLOCKED -> TimerOrange
         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
     }
-    Canvas(modifier = modifier.padding(vertical = 2.dp)) {
-        val sx = size.width / 1000f
-        val sy = size.height / 280f
-        val stroke = size.height * 0.036f
-        fun rectangle(left: Float, top: Float, right: Float, bottom: Float, radius: Float) {
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(left * sx, top * sy),
-                size = Size((right - left) * sx, (bottom - top) * sy),
-                cornerRadius = CornerRadius(radius * sx, radius * sy),
-                style = Stroke(width = stroke)
-            )
-        }
-        rectangle(50f, 27f, 950f, 252f, 65f)
-        rectangle(72f, 50f, 322f, 230f, 60f)
-        rectangle(678f, 50f, 928f, 230f, 60f)
-        rectangle(400f, 62f, 600f, 137f, 10f)
-        drawCircle(color, radius = 25f * sx, center = Offset(500f * sx, 192f * sy), style = Stroke(width = stroke))
-    }
+    Icon(
+        painter = androidx.compose.ui.res.painterResource(com.cubyy.timer.R.drawable.gan_timer_graphic),
+        contentDescription = null,
+        modifier = modifier.padding(vertical = 2.dp),
+        tint = color
+    )
 }
 
 @Composable
@@ -981,83 +971,88 @@ private fun TopBarSection(
 
 @Composable
 private fun BottomStatsSection(
-    statItems: List<Pair<String, String>>,
+    statItems: List<Pair<TimerWidget, String>>,
     isTablet: Boolean,
     useHorizontalStats: Boolean,
     eventId: String,
     scramble: String,
     showScrambleImage: Boolean,
+    previewPosition: String,
+    previewScale: Float,
     touchTimerModifier: Modifier = Modifier,
     quickStatsScale: Float = 1f,
     compactLayout: Boolean = false
 ) {
-    if (useHorizontalStats) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 1120.dp)
-                .height(if (compactLayout) 68.dp else 128.dp)
-                .padding(vertical = if (compactLayout) 2.dp else 8.dp)
-                .then(touchTimerModifier),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    val animatedScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = previewScale, animationSpec = tween(160), label = "Scramble preview size"
+    )
+    if (!showScrambleImage) {
+        if (useHorizontalStats) {
             Row(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                Modifier.fillMaxWidth().height(if (compactLayout) 68.dp else 112.dp).then(touchTimerModifier),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                statItems.forEach { (label, value) -> StatItem(label, value, Modifier.weight(1f)) }
+                statItems.forEach { (widget, value) -> StatItem(widget, value, Modifier.weight(1f)) }
             }
-            if (showScrambleImage) {
-                WcaScrambleImages(
-                    eventId = eventId,
-                    scramble = scramble,
-                    imageScale = 1f,
-                    modifier = Modifier.width(if (compactLayout) 150.dp else 176.dp).fillMaxHeight().padding(if (compactLayout) 2.dp else 6.dp)
-                )
-            }
-        }
-    } else if (showScrambleImage) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 1000.dp)
-                .aspectRatio(2f)
-                .padding(vertical = 8.dp)
-                .then(touchTimerModifier),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            QuickStatsGrid(statItems, Modifier.weight(1f).fillMaxHeight().scale(quickStatsScale))
-            WcaScrambleImages(
-                eventId = eventId,
-                scramble = scramble,
-                modifier = Modifier.weight(1f).fillMaxHeight().padding(8.dp)
+        } else {
+            QuickStatsGrid(
+                statItems,
+                Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(2f)
+                    .padding(vertical = 8.dp).then(touchTimerModifier).scale(quickStatsScale)
             )
         }
-    } else {
-        QuickStatsGrid(
-            items = statItems,
-            modifier = Modifier
-                .fillMaxWidth(0.52f)
-                .widthIn(max = 260.dp)
-                .aspectRatio(1f)
-                .padding(vertical = 8.dp)
-                .then(touchTimerModifier)
-                .scale(quickStatsScale)
-        )
+        return
+    }
+
+    val layout = Modifier.fillMaxWidth().widthIn(max = 1120.dp)
+        .then(if (useHorizontalStats) Modifier.height((if (compactLayout) 68.dp else 128.dp) * animatedScale)
+            else Modifier.aspectRatio(2.15f / animatedScale.coerceIn(0.85f, 1.2f)))
+        .padding(vertical = if (compactLayout) 2.dp else 8.dp)
+        .then(touchTimerModifier)
+    BoxWithConstraints(layout) {
+    val previewFraction = if (useHorizontalStats && maxWidth > 0.dp) {
+        (176.dp * animatedScale / maxWidth).coerceIn(0.16f, 0.55f)
+    } else (0.42f * animatedScale).coerceIn(0.28f, 0.55f)
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (previewPosition == "CENTER") {
+            StatPairColumn(statItems.take(2), Modifier.weight((1f - previewFraction) / 2f).fillMaxHeight())
+            WcaScrambleImages(eventId, scramble, modifier = Modifier.weight(previewFraction).fillMaxHeight().padding(4.dp))
+            StatPairColumn(statItems.drop(2), Modifier.weight((1f - previewFraction) / 2f).fillMaxHeight())
+        } else {
+            if (previewPosition == "LEFT") {
+                WcaScrambleImages(eventId, scramble, modifier = Modifier.weight(previewFraction).fillMaxHeight().padding(4.dp))
+            }
+            val statsModifier = Modifier.weight(1f - previewFraction).fillMaxHeight()
+            if (useHorizontalStats) {
+                Row(statsModifier, verticalAlignment = Alignment.CenterVertically) {
+                    statItems.forEach { (widget, value) -> StatItem(widget, value, Modifier.weight(1f)) }
+                }
+            } else {
+                QuickStatsGrid(statItems, statsModifier.scale(quickStatsScale))
+            }
+            if (previewPosition == "RIGHT") {
+                WcaScrambleImages(eventId, scramble, modifier = Modifier.weight(previewFraction).fillMaxHeight().padding(4.dp))
+            }
+        }
+    }
     }
 }
 
 @Composable
-private fun QuickStatsGrid(items: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+private fun StatPairColumn(items: List<Pair<TimerWidget, String>>, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
+        items.forEach { (widget, value) -> StatItem(widget, value) }
+    }
+}
+
+@Composable
+private fun QuickStatsGrid(items: List<Pair<TimerWidget, String>>, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items.chunked(2).forEach { rowItems ->
             Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                rowItems.forEach { (label, value) ->
+                rowItems.forEach { (widget, value) ->
                     Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        StatItem(label = label, value = value)
+                        StatItem(widget, value)
                     }
                 }
             }
@@ -1237,15 +1232,19 @@ private fun SmartCubeConnectionDialog(
 }
 
 @Composable
-private fun StatItem(label: String, value: String, modifier: Modifier = Modifier) {
+private fun StatItem(widget: TimerWidget, value: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Icon(widget.icon, contentDescription = null, modifier = Modifier.size(14.dp),
+                tint = MaterialTheme.colorScheme.primary)
+            Text(
+                text = widget.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
@@ -1259,4 +1258,3 @@ private fun StatItem(label: String, value: String, modifier: Modifier = Modifier
         )
     }
 }
-
